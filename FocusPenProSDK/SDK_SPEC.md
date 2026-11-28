@@ -1,0 +1,471 @@
+# Xiaomi Focus Pen Pro SDK 仕様書
+
+**対象**: `app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt`（1ファイル完結）
+**検証環境**: Xiaomi `piano_global`（25091RP04G）/ Android 16（API 36）/ HyperOS
+**検証日**: 2026-11-27〜28（すべての数値は実機測定値）
+
+---
+
+## 1. 概要
+
+Xiaomi Focus Pen Pro を root 不要・Miui SDK 不要・Mi Canvas 不要で扱うための
+単一 Kotlin ファイル SDK。機能は 3 つの経路で構成される。
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│                        FocusPenSdk                             │
+├──────────────────┬──────────────────────┬──────────────────────┤
+│ ① BLE 直接制御    │ ② PencilEngine 制御   │ ③ ジェスチャ受信      │
+│   (GATT fe10/fe11 │   (生 Binder transact │   (KeyEvent スキャン  │
+│    /fe12 + 180F)  │    IPencilEngine)     │    コード判別)        │
+├──────────────────┼──────────────────────┼──────────────────────┤
+│ 受信:             │ 受信:                 │ 受信:                 │
+│  ・squeeze(HID前) │  ・onChange(type,a,b) │  ・押し込み           │
+│  ・ホバー近接     │    (type=0 ColorPick) │  ・スワイプ上/下      │
+│  ・バッテリ       │                       │  ・ダブルタップ       │
+│  ・IMU(※届かない) │ 送信:                 │                      │
+│ 送信:             │  ・リスナー登録        │ 必要条件:             │
+│  ・振動           │  ・機能トグル          │  ・bindEngine() 済み  │
+│  ・init 20コマンド │   (TouchFilm等)       │  ・自アプリがフォーカス│
+└──────────────────┴──────────────────────┴──────────────────────┘
+```
+
+| 機能 | 経路 | 条件 |
+|---|---|---|
+| 押し込み/スワイプ/ダブルタップ | ③ KeyEvent | TouchFilm 有効化＋フォーカス |
+| ホバー近接 | ① fe12 `E2` | BLE 接続のみ（常時） |
+| squeeze 検知（HID 前） | ① fe12 `53` | BLE 接続のみ（常時） |
+| バッテリ | ① 2A19 | BLE 接続のみ（常時） |
+| 振動 | ① fe11 `5E` | BLE 接続のみ（常時） |
+| ペン設定初期化 | ① fe11 init 20コマンド | BLE 接続のみ |
+| ColorPick イベント | ② onChange | ColorPick 有効化＋リスナー登録 |
+| IMU (0x0032) | — | **通常アプリからは取得不可**（§7） |
+
+---
+
+## 2. セットアップ
+
+### 2-1. Gradle
+
+```kotlin
+// build.gradle (root)
+plugins {
+    id 'com.android.application' version '8.1.4' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+}
+
+// app/build.gradle
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+```
+
+### 2-2. AndroidManifest.xml
+
+```xml
+<!-- API 31+ -->
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+<!-- 〜API 30 -->
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+
+<!-- PencilEngine バインドのためのパッケージ可視性（Android 11+） -->
+<queries>
+    <package android:name="com.xiaomi.touchservice"/>
+</queries>
+```
+
+> ※ `BLUETOOTH_CONNECT` は**実行時パーミッション**。ホストアプリ側で
+> `requestPermissions()` 等の要求処理が必要（SDK 内では要求しない）。
+> 位置情報権限は不要（スキャンせず MAC 直指定で `connectGatt` するため）。
+
+### 2-3. AIDL（コールバック用）
+
+`app/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl`:
+
+```aidl
+package com.xiaomi.touchservice.pencilengine;
+interface IPencilEngineCallback {
+    void onChange(int type, int a, int b);
+}
+```
+
+生成される `IPencilEngineCallback.Stub` の Binder descriptor
+（`com.xiaomi.touchservice.pencilengine.IPencilEngineCallback`）が実機の
+サーバ側実装と完全一致するため、そのままコールバックとして登録できる。
+※ 実測では Kotlin から `Binder.onTransact`（protected）を override できない
+   環境問題があったため、AIDL 生成 Stub を使う構成としている。
+
+---
+
+## 3. クイックスタート
+
+```kotlin
+class MyActivity : Activity() {
+    private val pen = FocusPenSdk(this, object : FocusPenSdk.Listener {
+        override fun onSqueeze(down: Boolean)  { /* 押し込み（HID経路とは独立） */ }
+        override fun onHoverProximity()        { /* ペン接近 */ }
+        override fun onBattery(pct: Int)       { /* バッテリ残量 */ }
+        override fun onEngineEvent(t: Int, a: Int, b: Int) { /* ColorPick 等 */ }
+    })
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        pen.connect("28:CE:15:2B:CF:20")   // ペンの BLE アドレス
+        pen.bindEngine()                    // 登録+TouchFilm/Posture 自動有効化
+    }
+
+    // ジェスチャ受信（押し込み/スワイプ/ダブルタップ）
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        pen.onKeyEvent(e)?.let { g ->
+            when (g) {
+                FocusPenSdk.Gesture.SQUEEZE    -> {} // 押し込み
+                FocusPenSdk.Gesture.SWIPE_UP   -> {}
+                FocusPenSdk.Gesture.SWIPE_DOWN -> {}
+                FocusPenSdk.Gesture.DOUBLE_TAP -> {}
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    override fun onDestroy() { pen.disconnect(); super.onDestroy() }
+}
+```
+
+---
+
+## 4. BLE プロトコル仕様（①の経路）
+
+### 4-1. GATT 構成
+
+| Service / Characteristic | UUID | 種別 |
+|---|---|---|
+| ファームウェア制御 | `0000fe10-aa6c-462a-964a-7f2ed5b3e512` | Service |
+| ├ コマンド送信 | `0000fe11-…` | Write Without Response |
+| └ イベント受信 | `0000fe12-…` | Notify |
+| バッテリ | `0000180f-…` / `00002a19-…` | 標準 / Read+Notify |
+| CCCD | `00002902-…` | Descriptor |
+
+MTU は 517 を要求。接続は `connectGatt(autoConnect=true, TRANSPORT_LE)`。
+
+### 4-2. ACK ルール
+
+fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**。
+（`52`→`D2`, `30`→`B0`, `31`→`B1`, `5B`→`DB`, `5E`→`DE` …）
+
+### 4-3. init シーケンス（20コマンド・全 ACK 待ち）
+
+| # | コマンド (hex) | 期待ACK | 意味 |
+|---|---|---|---|
+| 1 | `5200` | `D2-01-01` | 初期化開始 |
+| 2 | `0000` | `80-01-FF` | 状態照会 |
+| 3 | `0100` | `81-02-71-03` | バージョン照会 |
+| 4 | `0200` | `82-02-00-00` | 照会 |
+| 5 | `0300` | `83-03-01-01-00` | 照会 |
+| 6 | `0400` | `84-01-00/FF` | スロット切替 |
+| 7 | `301EA4C3BE0DF9F00300A01E3E171A041A0300000D680000052800000D68F401` | `B0-00` | 設定ブロブ#1 (30B) |
+| 8 | `3108**00**03[セッションID4B]2800` | `B1-00` | セッション登録 slot=0 |
+| 9 | `3203002800` | `B2-00` | 設定 |
+| 10 | `0400` | `84-01-01/FF` | スロット切替 |
+| 11 | `301EA4C3BE0DF9F00301A01E3E171A041A0100000D680000052800000D68F401` | `B0-00` | 設定ブロブ#2 |
+| 12 | `3108**01**03[セッションID4B]2800` | `B1-00` | セッション登録 slot=1 |
+| 13 | `3203012800` | `B2-00` | 設定 |
+| 14 | `33046B07FCDA` | `B3-00` | 確定 |
+| 15 | `510101` | `D1-00` | 設定ON |
+| 16 | `5F0101` | `DF-01-01` | 設定ON |
+| 17 | `5A0103` | `DA-01-01` | 設定ON |
+| 18 | `5C0401C2012C` | `DC-01-01` | 設定ON |
+| 19 | `610101` | `E1-00` | 設定ON |
+| 20 | `5B0101` | `DB-01-01` | **IMU/ジェスチャストリーム有効化** |
+
+- セッションID はシステム（`9B6FEF43`）と衝突しない独自値（既定 `ABCD1234`）を推奨
+- 実測: 全20コマンド ACK 成功（`onInitComplete(ok, 20)`）
+- `33` の 4 バイトは固定値で OK、セッションID は `AABBCCDD` 等に差し替え可能
+
+### 4-4. イベントコード（fe12 通知）
+
+| 先頭バイト | 形式 | 意味 | Listener |
+|---|---|---|---|
+| `53 01 01` / `53 01 00` | 2B | 押し込み 押下/解放 | `onSqueeze(down)` |
+| `E2 00` | 2B | ホバー近接（画面接近） | `onHoverProximity()` |
+| `DE 00` | 2B | ジェスチャ検知開始 | `onGestureEvent(0xDE, …)` |
+| `D0 00` | 2B | ジェスチャ実行（スワイプ確定） | `onGestureEvent(0xD0, …)` |
+| `0x32…` | 20B | IMU フレーム（**通常届かない** §7） | `onImuFrame(axes, raw)` |
+| 上記以外 (b0&0x80==0) | — | 未知フレーム | `onUnknownFrame(raw)` |
+| b0&0x80!=0 | — | ACK（init 待ちで消費） | — |
+
+補足: スワイプは `DE-00` → 約100ms後 → `D0-00` の時系列。ダブルタップは `DE-00` のみ。
+
+### 4-5. 送信コマンド
+
+| 目的 | コマンド | API |
+|---|---|---|
+| 振動（軽クリック） | `5E 02 03 80` | `vibrate(HAPTIC_CLICK)` |
+| 振動（別パターン） | `5E 02 04 80` | `vibrate(HAPTIC_MEDIUM)` |
+| ストリーム ON | `5B 01 01` | `enableImuStream(true)` |
+| ストリーム OFF | `5B 01 00` | `enableImuStream(false)` |
+
+### 4-6. IMU フレーム（0x0032）形式
+
+- 20B / 約50Hz / ヘッダ2B + int16 LE 列
+- 静止時 `az≈0x1000`(4096, 1G)、ジェスチャ時に gy/gx が数千に振れる
+- **受信は不可能**（§7）。parse 実装のみ提供
+
+---
+
+## 5. PencilEngine 仕様（②の経路）
+
+### 5-1. バインド条件
+
+実機 `TouchService.apk` のマニフェスト（aapt2 で確認）:
+
+```
+service com.xiaomi.touchservice.TouchService
+    exported=false                                ← action "touchservice.intent.bind" はこっち
+service com.xiaomi.touchservice.pencilengine.PencilEngineManagerService
+    exported=true  permission=null  intent-filter なし
+sharedUserId="android.uid.system"
+```
+
+- **必ず明示 ComponentName を使う**。`action + setPackage` だと
+  `exported=false` の `.TouchService` に解決され `SecurityException` になる
+- UID 1000 / sharedUserId はバインドの可否に**無関係**（通常アプリ UID 10xxx で成功実測）
+- Shizuku も不要
+
+```java
+Intent i = new Intent("touchservice.intent.bind");
+i.setComponent(new ComponentName("com.xiaomi.touchservice",
+    "com.xiaomi.touchservice.pencilengine.PencilEngineManagerService"));
+```
+
+### 5-2. IPencilEngine transaction マップ（実測確定）
+
+interface descriptor: `com.xiaomi.touchservice.pencilengine.IPencilEngine`
+
+| txn | メソッド | 引数（parcel 積み順） | 返り値 |
+|---|---|---|---|
+| 1 | `registerListener(IPencilEngineCallback)` | StrongBinder | void |
+| 2 | `unregisterListener()` | **なし**（enforce 無し・常に成功） | void |
+| 3 | `triggerFunction(int f, int v)` | Int, Int | **Int**（0=成功, -1=未登録） |
+| 4 | `registerListenerByPackageName(cb, String pkg)` | **StrongBinder → String** | void |
+
+**parcel 積み順の注意**: register 系は **binder を先、String を後**に積む。
+（逆順だとサーバが文字列の長さ域を binder として読み、登録が無効になる）
+
+**判定に使える仕様**: Stub.onTransact は「enforceInterface → 引数読み出し →
+`enforceNoDataAvail` → メソッド本体」の順。引数を積み違えると enforceNoDataAvail
+で弾かれ**メソッド本体は実行されない**（副作用ゼロ）。txn#2 のみ引数0のため
+enforce が無く、どんな cargo を積んでも成功返却＝常に unregister が発火する。
+→ probe 時は **登録を最後に**行うこと。
+
+### 5-3. クライアント管理（サーバ側実装・逆アセンブルで確定）
+
+- `SparseArray<ClientRecord>` **PID がキー**
+- 同一 PID の再登録は `"Can't register repeat client"` で拒否（上書きされない）
+- 登録時の `pkg` は自アプリのパッケージ名として記録され、
+  `getPackageNameByPid(pid)` → システム通知（TouchFilm/Posture の対象識別）に使われる
+- callback binder は `linkToDeath` 済み。プロセス死で自動解放
+
+### 5-4. 機能トグル `triggerFunction(f, v)`
+
+| f | Controller | 動作 |
+|---|---|---|
+| 0 | ColorPickController | **引数 v を無視**。未有効なら自動 ON（`enableStylusTouchFilmForApp` ではなく色ピッカー）。**無効化は不可** |
+| 1 | PencilPostureController | `v != 0` で ON/OFF（IMU 姿勢計算。`PencilPostureService` が system_server で稼働） |
+| 2 | **TouchFilmController** | `v != 0` で ON/OFF。**ジェスチャキーをフォーカスアプリへ配送するスイッチ** |
+
+内部経路: `setEnabled(pid, on)` → `getPackageNameByPid(pid)` → Bundle{package_name, enable_status}
+→ `miui.hardware.input.MiuiInputManager.enableStylusTouchFilmForApp(pkg, on)`（リフレクション）
+
+### 5-5. onChange コールバック
+
+interface descriptor: `com.xiaomi.touchservice.pencilengine.IPencilEngineCallback`
+
+```
+onChange(int type, int a, int b)
+```
+
+- **type=0 は ColorPick 専用**（ColorPickController が `notifyClient(pid, 0, a, b)` を
+  発行する唯一の呼び出し元）
+- 実測値: `(0, 7, 0xFFFAFAFA)` = (colorSpace=7, ARGB color)。ホバー接近のたびに 1 発
+- **IMU / ジェスチャは callback には流れない**（§6 の KeyEvent 経路が正解）
+- ColorPick を有効化すると浮遊カラーピッカー（`PencilEngine_FloatPicker`）が
+  attach される点に注意（無効化は不可。unregister/再起動で消える）
+
+---
+
+## 6. ジェスチャ仕様（③の経路）
+
+### 6-1. データの流れ（実測確定）
+
+```
+ペンファームウェア（ボタンなし。ジェスチャを自前で HID キーに変換）
+  → Bluetooth HID (HOGP) → カーネル uhid → event16/17/18
+    → InputReader（3デバイスは UniqueId=BLEアドレス で統合、
+      単一 InputDevice "Xiaomi Focus Pen Pro Mouse" になる）
+    → ベンダー KL で KEYCODE_BUTTON_* に変換
+    → フォーカスアプリへ KeyEvent
+```
+
+`event16`＝Mouse / `event17`＝Keyboard / `event18`＝ベンダー（無音）。
+いずれも `bus=0x0005 / vendor=0x0022 / product=0x5081`。
+
+### 6-2. ジェスチャ ↔ キーマッピング（実機検証済み）
+
+| ジェスチャ | BLE/fe12 コード | HID usage (MSC_SCAN) | Linux キー（scan） | Android キーコード |
+|---|---|---|---|---|
+| **押し込み (squeeze)** | — | `0x6E` | `KEY_F19` (189) | `KEYCODE_BUTTON_7` |
+| **ダブルタップ** | `DE` | `0x58` | `KEY_KPENTER` (96) | `KEYCODE_BUTTON_8` |
+| **スワイプ上** | `DE→D0` | `0x61` | `KEY_KP9` (73) | `KEYCODE_BUTTON_9` |
+| **スワイプ下** | `DE→D0` | `0x5B` | `KEY_KP3` (81) | `KEYCODE_BUTTON_10` |
+
+> ⚠️ 旧資料では `0x58`=押し込み / `0x6E`=ダブルタップとされていたが**実機では逆**。
+> アプリ側判定は **スキャンコード（`KeyEvent.getScanCode()`・非公開 API につきリフレクション）**
+> を使う。`KEYCODE_BUTTON_*` への変換はベンダー KL 依存のため信頼しない。
+
+### 6-3. 受信条件（TouchFilm スイッチの挙動・実測）
+
+| ジェスチャ | TouchFilm ON | TouchFilm OFF |
+|---|---|---|
+| 押し込み (F19) | ✅ 届く | ❌ カーネルには来るがアプリでは消える |
+| スワイプ上/下 (KP9/KP3) | ✅ 届く | ❌ 同上 |
+| ダブルタップ (KPENTER) | ✅ 届く | ✅ 届く（独自設定管理） |
+
+- TouchFilm ON ＝ `triggerFunction(2, 1)` ＝ `enableStylusTouchFilmForApp(pkg, true)`
+- 対象は「**有効化したクライアントのパッケージがフォーカスを持っている間**」
+- OFF 時はペンは HID レポートを出し続けているが、システムが消費する
+
+---
+
+## 7. 制限事項（実測で確定した「できないこと」）
+
+### 7-1. IMU（0x0032）は通常アプリから取得不可能
+
+| 検証 | 結果 |
+|---|---|
+| 自接続から init 20コマンド完全再生 | **ACK 20/20** だが 0x0032 は自接続に届かず |
+| 独自セッションID（ABCD1234）で `31` 登録し直し | ACK 返るがストリームは来ない |
+| `5B0101` 単独送信 | ACK `DB-01-01` が返るのみ |
+| HID Report (0x2A4D) 購読 | `BLUETOOTH_PRIVILEGED` で拒否 |
+
+→ IMU ストリームは **システムの HOGP リンク（HID 接続）側でのみ流れる特権データ**。
+nRF Connect にも届かない（info.md §12-1 と整合）。
+
+### 7-2. 側旋（ペン軸まわりのロール）は取得不可能
+
+| 検証 | 結果 |
+|---|---|
+| ペン先を完全固定して側旋 → `AXIS_TILT` / `AXIS_ORIENTATION` | **13サンプル連続で不変**（tilt=0.304 / orient=-0.416）→ 両軸は NVT デジタイザ由来 |
+| 側旋中の fe12 イベント | `DE`/`D0` 等は発生せず |
+| event18（ベンダー HID） | 無音 |
+
+→ 側旋の IMU データはシステム内部（`PencilPostureService`）で消費される。
+アプリからは取得できない。tilt/orient 軸は「ペンの傾き方向」の近似としてのみ使える。
+
+### 7-3. その他の注意
+
+- `triggerFunction(0, …)`（ColorPick）は浮遊ウィンドウを出す＆無効化できない。
+  実験以外で ON にしないこと
+- 同一 PID からの再登録は拒否されるため、`bindEngine()` の再実行はプロセス再起動を
+  挟むか `engineUnregister()` → （PIDが同じなので）再登録は不可。実質 1 回/プロセス
+- ダブルタップのみ TouchFilm OFF でも届く（システムの「スタイラスダブルタップ」設定管理）
+
+---
+
+## 8. API リファレンス（FocusPenSdk.kt）
+
+### 接続
+
+| API | 説明 |
+|---|---|
+| `connect(address: String)` | BLE 接続（autoConnect=true） |
+| `disconnect()` | 切断＋engineUnbind |
+| `isBleConnected(): Boolean` | 接続状態 |
+| `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
+| `enableImuStream(on: Boolean)` | `5B0101` / `5B0100` |
+| `vibrate(pattern: Byte = HAPTIC_CLICK)` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+
+### ジェスチャ
+
+| API | 説明 |
+|---|---|
+| `onKeyEvent(event: KeyEvent): Gesture?` | dispatchKeyEvent から呼ぶ。スキャンコード判別 |
+| `Gesture.SQUEEZE / SWIPE_UP / SWIPE_DOWN / DOUBLE_TAP` | 各 `hidUsage` / `linuxScan` / `androidKeycode` を保持 |
+
+### PencilEngine
+
+| API | 説明 |
+|---|---|
+| `bindEngine()` | バインド→登録→TouchFilm/Posture 有効化まで自動 |
+| `engineUnbind()` | アンバインド |
+| `engineRegister(cb, pkg): Boolean` | txn#4（binder→String の順） |
+| `engineUnregister(): Boolean` | txn#2 |
+| `engineSetFeature(feature, on): Int?` | txn#3。`FEATURE_COLORPICK/POSTURE/TOUCHFILM` |
+| 定数: `TXN_REGISTER=1 / TXN_UNREGISTER=2 / TXN_TRIGGER=3 / TXN_REGISTER_PKG=4` | transaction 番号 |
+
+### Listener（すべてデフォルト実装つき・必要なものだけ override）
+
+`onPenConnected` / `onPenDisconnected` / `onHoverProximity` / `onSqueeze(down)` /
+`onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
+`onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
+`onEngineBound()`
+
+---
+
+## 9. 検証ログ（抜粋）
+
+### 9-1. 持ち出し検証（PenSmokeTest — Kotlin SDK 単体での全経路通過）
+
+デバッグアプリに `PenSmokeTest.kt`（SDK 呼び出し 20 行のみの最小ハーネス）を組み込み、
+Java プロトタイプに頼らず **FocusPenSdk.kt だけ**で動かした結果（2026-11-28 実機）:
+
+```
+② engine bound (登録+TouchFilm+Posture 完了)      ← bindEngine() 1呼び出しで完了
+① BLE ready
+① fe12 squeeze down=true / ① battery=xx%
+③ Gesture via KeyEvent: 押し込み
+③ Gesture via KeyEvent: ダブルタップ
+③ Gesture via KeyEvent: スワイプ上
+③ Gesture via KeyEvent: スワイプ下
+```
+
+サーバ側ログ（同時刻）:
+
+```
+PencilEngine_Service:   Add client record, client pid = 25139, client records count = 1
+PencilEngine_TouchFilm: Client 25139 request touch film = true
+PencilEngine_Posture:   Client 25139 request pencil posture = true
+```
+
+→ **仕様書 §2〜§6 の手順で外部アプリに持ち出せば動作する**ことを実証済み。
+`PenSmokeTest.kt` が最小ハーネス（実装例）として同梱されている。
+
+### 9-2. 初期調査時のログ（transaction 特定・ジェスチャ同時照合）
+
+```
+# バインド（通常アプリ UID 10423 から）
+bindService(直接) → true
+✅ PencilEngine BOUND: com.xiaomi.touchservice.pencilengine.PencilEngineManagerService
+
+# 登録＋機能トグル（サーバ側ログ UID 1000）
+PencilEngine_Service:  Add client record, client pid = 20751, client records count = 2
+PencilEngine_TouchFilm: Client 20751 request touch film = true
+PencilEngine_Posture:   Client 20751 request pencil posture = true
+
+# ジェスチャ受信（getevent と KeyEvent の同時照合、カーネル14 = アプリ14）
+[KEY] KEYCODE_BUTTON_8  scan=0x60 (96)  ← HID 0x58 KPENTER  = ダブルタップ
+[KEY] KEYCODE_BUTTON_7  scan=0xBD (189) ← HID 0x6E F19       = 押し込み
+[KEY] KEYCODE_BUTTON_9  scan=0x49 (73)  ← HID 0x61 KP9       = スワイプ上
+[KEY] KEYCODE_BUTTON_10 scan=0x51 (81)  ← HID 0x5B KP3       = スワイプ下
+
+# init 再生（自アプリ接続から）
+init[20/20] 5B0101 → ACK=true
+init done: 20/20 ACKed session=ABCD1234
+```

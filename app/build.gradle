@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.example.penkeylogger'
+    compileSdk 34
+    // この SDK ホスト(aarch64)で動く aidl は 34.0.0 のみ。
+    // 未指定だと AGP 既定の 33.0.1(x86_64 バイナリ)が選ばれて起動できない。
+    buildToolsVersion '34.0.0'
+
+    defaultConfig {
+        applicationId "com.example.penkeylogger"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    buildFeatures {
+        // AGP 8 では BuildConfig / AIDL を明示的に有効化しないと生成されない
+        buildConfig true
+        aidl true
+    }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+    // Shizuku のクラスが参照する androidx.annotation を classpath に載せる
+    // （無いと javac が「不明な列挙型定数 Scope.LIBRARY_GROUP_PREFIX」を警告する）
+    implementation 'androidx.annotation:annotation:1.8.2'
+}

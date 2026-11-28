@@ -151,12 +151,13 @@ class MyActivity : Activity() {
 | 順 | 手段 | 必要権限 | 備考 |
 |---|---|---|---|
 | ① | キャッシュ（以前の解決結果。SharedPreferences） | なし | `forgetPen()` で消せる |
-| ② | ボンディング済みデバイスから名前一致（"focus pen" 含む・大小文字無視） | BLUETOOTH_CONNECT | **通常はここで解決される**（ペンはペアリング済み） |
+| ①b | **`Settings.Secure.miui_bluetooth_store_pen_address`** | なし | システムがペンのアドレスを記録している（実測値 `28:CE:15:2B:CF:20`）。DFU用は `miui_bluetooth_store_pen_dfu_address` |
+| ② | ボンディング済みデバイスから名前一致（"focus pen" 含む・大小文字無視） | BLUETOOTH_CONNECT | 通常はここで解決される |
 | ③ | 接続中デバイス（`getConnectedDevices(GATT / HID_DEVICE)`） | BLUETOOTH_CONNECT | ペンはシステムの HOGP リンクで常時接続 |
 | ④ | BLE スキャン（8秒・名前一致 or アドバタイズ UUID `0xFE10`） | API31+: `BLUETOOTH_SCAN`（neverForLocation 推奨）/ 〜API30: `ACCESS_FINE_LOCATION` | ペンがシステム接続中はアドバタイズしないことが多く、最終手段 |
 
-- 実測: **②bonded で即解決**（`pen resolved: 28:CE:15:2B:CF:20 via bonded`）
-- 結果は `(BluetoothDevice?, how)` で main スレッドへ返却。`how` は `cache / bonded / connected / scan / scan-timeout / no-adapter`
+- 実測: **①b（Secure設定）または②bonded で即解決**（`pen resolved: 28:CE:15:2B:CF:20 via ...`）
+- 結果は `(BluetoothDevice?, how)` で main スレッドへ返却。`how` は `cache / secure-settings / bonded / connected / scan / scan-timeout / no-adapter`
 - `④` を使う場合は Manifest に `BLUETOOTH_SCAN` を追加し、実行時要求もホスト側で行うこと:
 
 ```xml
@@ -342,6 +343,33 @@ onChange(int type, int a, int b)
 - **IMU / ジェスチャは callback には流れない**（§6 の KeyEvent 経路が正解）
 - ColorPick を有効化すると浮遊カラーピッカー（`PencilEngine_FloatPicker`）が
   attach される点に注意（無効化は不可。unregister/再起動で消える）
+
+### 5-6. システムのスタイラス設定（Settings.System）
+
+実機の `settings list system` で確認した実キー（SDK から権限なしで読み取り可）:
+
+| キー | 実測値 | 意味 |
+|---|---|---|
+| `stylus_double_click_status` | **1** | **ダブルタップに割り当てた機能ID**（0=割当なし） |
+| `stylus_pinch_status` | **3** | **押し込み(pinch/squeeze)系に割り当てた機能ID**（0=割当なし） |
+| `stylus_hover_enable` | 1 | ホバー |
+| `stylus_brush_preview_enable` | 1 | ブラシプレビュー |
+| `stylus_quick_note_screen_off` | 0 | 画面オフ時クイックノート |
+| `stylus_hall_status` | 1 | ホール（ペン装着） |
+| `stylus_handwriting_enable` | null | 手書き |
+| `stylus_pencil_engine_version` | "0.3.2" | PencilEngine のバージョン |
+| `stylus_pinch_pressure_adjust` | 1 | ピンチ筆圧調整 |
+
+**★重大な注意（実測）**: `stylus_double_click_status` と `stylus_pinch_status` を
+`0` に書き込むと、ジェスチャキー注入が止まるだけでなく
+**ペン入力全体（描画/ホバー含む）が停止した**。
+→ SDK はこれらを**読み取り専用**（`stylusSetting(key)` + `observeStylusSettings()`）
+で提供する。書き戻す場合も実測値（1 / 3）へ戻すこと。
+
+Mi Canvas 側は `stylus_double_click_status` を **ContentObserver で監視**し、
+0 なら "Stylus double tap is disabled"、非0なら**その値を機能IDとして**
+内部コールバックへ渡す実装（逆アセンブルで確認）。つまりこの値は
+「ジェスチャ → 機能」の割当設定であり、設定 UI（ペン設定画面）が書き込む。
 
 ---
 

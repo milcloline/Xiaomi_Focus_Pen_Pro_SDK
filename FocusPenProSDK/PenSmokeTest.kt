@@ -44,6 +44,12 @@ object PenSmokeTest {
         sdk.connectAuto { dev, how ->
             Log.d(TAG, "① pen resolved: ${dev?.address ?: "(not found)"} via $how")
         }
+        // 設定キー確認（stylus_double_click_status / stylus_pinch_status）
+        Log.d(TAG, "① stylus settings: double_click=" + sdk.stylusSetting(FocusPenSdk.StylusKey.DOUBLE_CLICK) +
+                " pinch=" + sdk.stylusSetting(FocusPenSdk.StylusKey.PINCH))
+        sdk.observeStylusSettings { key, value ->
+            Log.d(TAG, "① stylus setting changed: $key = $value")
+        }
         sdk.bindEngine()           // ②: PencilEngine
         pen = sdk
         return sdk

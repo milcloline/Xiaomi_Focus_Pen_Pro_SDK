@@ -4,6 +4,7 @@ package com.example.penkeylogger
 
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.database.ContentObserver
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
@@ -27,8 +28,10 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
+import android.net.Uri
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 
@@ -273,6 +276,74 @@ class FocusPenSdk(
     /** ペンのファームウェアバージョン（init cmd#3 の ACK から。未取得なら null） */
     fun penVersion(): String? = penVersionHex
 
+    // ============================================================
+    // システムのスタイラス設定（Settings.System / 読み取り専用 + 変更監視）
+    // ============================================================
+
+    /**
+     * Settings.System のスタイラス設定キー（実機で確認済みの実キー）。
+     *
+     * ★ [DOUBLE_CLICK] / [PINCH] は「ジェスチャに割り当てた機能ID」を保持する。
+     *   0 = 割当なし。**0 に書き込むとペン入力全体（描画/ホバー/ジェスチャ）が
+     *   停止することが実測されている**ため、SDK は読み取り専用で提供する。
+     *   書き戻す場合も実測値（double_click=1 / pinch=3）へ戻すこと。
+     */
+    object StylusKey {
+        const val DOUBLE_CLICK = "stylus_double_click_status"   // 実測値: 1
+        const val PINCH = "stylus_pinch_status"                 // 実測値: 3（押し込み系）
+        const val HOVER_ENABLE = "stylus_hover_enable"          // 実測値: 1
+        const val BRUSH_PREVIEW = "stylus_brush_preview_enable" // 実測値: 1
+        const val QUICK_NOTE_SCREEN_OFF = "stylus_quick_note_screen_off" // 実測値: 0
+        const val HALL_STATUS = "stylus_hall_status"            // 実測値: 1
+        const val HANDWRITING_ENABLE = "stylus_handwriting_enable"
+        const val ENGINE_VERSION = "stylus_pencil_engine_version" // "0.3.2"（String）
+
+        /** 監視既定キー（ジェスチャ割当に関係するもの） */
+        val DEFAULT_WATCHED = listOf(DOUBLE_CLICK, PINCH, HOVER_ENABLE)
+    }
+
+    /** スタイラス設定（Settings.System int）を読む。読み取りに権限は不要 */
+    fun stylusSetting(key: String, def: Int = 0): Int = try {
+        Settings.System.getInt(appCtx.contentResolver, key, def)
+    } catch (e: Exception) {
+        def
+    }
+
+    private var stylusObserver: ContentObserver? = null
+
+    /**
+     * スタイラス設定の変更を監視する（[StylusKey.DEFAULT_WATCHED] 等を指定）。
+     * 変更があるたび onChange(key, value) が main スレッドで呼ばれる。
+     * 解除は [unobserveStylusSettings]。
+     */
+    fun observeStylusSettings(
+        keys: List<String> = StylusKey.DEFAULT_WATCHED,
+        onChange: (key: String, value: Int) -> Unit,
+    ) {
+        unobserveStylusSettings()
+        val resolver = appCtx.contentResolver
+        val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                val key = uri?.lastPathSegment ?: return
+                if (key !in keys) return
+                val v = stylusSetting(key)
+                Log.d(TAG, "stylus setting $key = $v")
+                main.post { onChange(key, v) }
+            }
+        }
+        keys.forEach {
+            resolver.registerContentObserver(Settings.System.getUriFor(it), false, obs)
+        }
+        stylusObserver = obs
+    }
+
+    fun unobserveStylusSettings() {
+        stylusObserver?.let {
+            try { appCtx.contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
+        }
+        stylusObserver = null
+    }
+
     fun isBleConnected(): Boolean = bleConnected
 
     // ============================================================
@@ -320,6 +391,19 @@ class FocusPenSdk(
                 return
             } catch (_: IllegalArgumentException) { /* 無効なキャッシュ → 次へ */ }
         }
+
+        // ①b システム設定に記録されたペンアドレス（miui_bluetooth_store_pen_address。
+        //     BT 権限なしで読める）。実測: 28:CE:15:2B:CF:20 が保存されている
+        try {
+            Settings.Secure.getString(
+                appCtx.contentResolver, "miui_bluetooth_store_pen_address"
+            )?.trim()?.let { addr ->
+                if (addr.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))) {
+                    report(adapter.getRemoteDevice(addr), "secure-settings")
+                    return
+                }
+            }
+        } catch (_: Exception) {}
 
         // ② ボンディング済み（ペンはペアリング済みのはず）
         try {

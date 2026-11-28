@@ -41,6 +41,7 @@ object PenSmokeTest {
             }
         })
         // ①: ペンを自動発見して接続（アドレスのハードコードなし）
+        //    解決順: キャッシュ → Secure設定(miui_bluetooth_store_pen_address) → ボンディング → 接続中 → スキャン
         sdk.connectAuto { dev, how ->
             Log.d(TAG, "① pen resolved: ${dev?.address ?: "(not found)"} via $how")
         }

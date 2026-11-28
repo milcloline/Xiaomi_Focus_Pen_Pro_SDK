@@ -2,6 +2,7 @@
 
 package com.example.penkeylogger
 
+import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.database.ContentObserver
@@ -302,6 +303,25 @@ class FocusPenSdk(
         val DEFAULT_WATCHED = listOf(DOUBLE_CLICK, PINCH, HOVER_ENABLE)
     }
 
+    /**
+     * ジェスチャに割り当てられる機能ID（[StylusKey.DOUBLE_CLICK] / [StylusKey.PINCH] の値）。
+     *
+     * ★設定UIの全選択肢を実機で順に選んで確定させた対応表（IDはジエステラではなく
+     *   機能側に紐づくグローバル番号 — double_click=4 と pinch=4 が同じ機能だった）。
+     */
+    object StylusFunc {
+        const val NONE = 0               // ⚠️ 書き込むとペン入力全体が停止（実測）
+        const val BRUSH_ERASER_TOGGLE = 1 // ブラシ⇄消しゴム 切り替え（既定: double_click）
+        const val PREV_BRUSH = 2          // 前のブラシに切り替え
+        const val COLOR_WHEEL = 3         // カラーホイール表示（既定: pinch）
+        const val BRUSH_SETTINGS = 4      // ブラシ設定を表示
+        const val SHORTCUT_PANEL = 5      // ショートカットパネル表示
+    }
+
+    /** 現在のジェスチャ割当をまとめて取得（double_click / pinch の機能ID） */
+    fun gestureAssignments(): Pair<Int, Int> =
+        stylusSetting(StylusKey.DOUBLE_CLICK) to stylusSetting(StylusKey.PINCH)
+
     /** スタイラス設定（Settings.System int）を読む。読み取りに権限は不要 */
     fun stylusSetting(key: String, def: Int = 0): Int = try {
         Settings.System.getInt(appCtx.contentResolver, key, def)
@@ -342,6 +362,66 @@ class FocusPenSdk(
             try { appCtx.contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
         }
         stylusObserver = null
+    }
+
+    // ---- スタイラス設定の書き込み（WRITE_SETTINGS が必要・取り扱い注意） ----
+
+    /** 実測の既定値（書き込みで壊したときの復元用） */
+    val STYLUS_DEFAULTS: Map<String, Int> = mapOf(
+        StylusKey.DOUBLE_CLICK to 1,
+        StylusKey.PINCH to 3,
+    )
+
+    /** システム設定の書き込みが許可されているか（WRITE_SETTINGS appop） */
+    fun canWriteStylusSettings(): Boolean =
+        if (Build.VERSION.SDK_INT >= 23) Settings.System.canWrite(appCtx) else true
+
+    /**
+     * 「設定を変更できるアプリ」の許可画面を開く。
+     * ユーザーが許可したら戻ってきて [canWriteStylusSettings] が true になる。
+     */
+    fun openWriteSettingsScreen(activity: Activity) {
+        if (Build.VERSION.SDK_INT < 23) return
+        activity.startActivity(
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:" + appCtx.packageName))
+        )
+    }
+
+    /**
+     * スタイラス設定（ジェスチャ→機能ID の割当）を書き込む。
+     *
+     * ★★★ 危険性（実測）: value=0 にするとペン入力全体（描画/ホバー/ジェスチャ）が
+     *     停止する。この SDK は 0 の書き込みを [allowUnsafe]=true のとき以外拒否する。
+     *     壊した場合は [restoreStylusDefaults] で復元（double_click=1 / pinch=3）。
+     *
+     * @return 書き込み＋読み戻しが一致したら true（WRITE_SETTINGS 未許可なら false）
+     */
+    fun setStylusSetting(key: String, value: Int, allowUnsafe: Boolean = false): Boolean {
+        if ((key == StylusKey.DOUBLE_CLICK || key == StylusKey.PINCH) &&
+            value == 0 && !allowUnsafe
+        ) {
+            Log.w(TAG, "stylus 設定に 0 は書き込みません（全入力停止の実測あり）: $key")
+            return false
+        }
+        if (!canWriteStylusSettings()) {
+            Log.w(TAG, "WRITE_SETTINGS 未許可 → openWriteSettingsScreen() で許可を求める")
+            return false
+        }
+        return try {
+            Settings.System.putInt(appCtx.contentResolver, key, value)
+            stylusSetting(key, value) == value   // 読み戻し確認
+        } catch (e: Exception) {
+            Log.e(TAG, "stylus 設定書き込み失敗: ${e.message}")
+            false
+        }
+    }
+
+    /** 実測の既定値（double_click=1 / pinch=3）に戻す */
+    fun restoreStylusDefaults(): Boolean {
+        var ok = true
+        STYLUS_DEFAULTS.forEach { (k, v) -> if (!setStylusSetting(k, v, allowUnsafe = true)) ok = false }
+        return ok
     }
 
     fun isBleConnected(): Boolean = bleConnected

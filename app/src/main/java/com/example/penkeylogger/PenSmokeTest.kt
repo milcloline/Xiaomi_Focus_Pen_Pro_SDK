@@ -47,7 +47,10 @@ object PenSmokeTest {
         }
         // 設定キー確認（stylus_double_click_status / stylus_pinch_status）
         Log.d(TAG, "① stylus settings: double_click=" + sdk.stylusSetting(FocusPenSdk.StylusKey.DOUBLE_CLICK) +
-                " pinch=" + sdk.stylusSetting(FocusPenSdk.StylusKey.PINCH))
+                " pinch=" + sdk.stylusSetting(FocusPenSdk.StylusKey.PINCH) +
+                " canWrite=" + sdk.canWriteStylusSettings())
+        val (dc, pin) = sdk.gestureAssignments()
+        Log.d(TAG, "① gesture assignment: double_tap=ID$dc pinch=ID$pin")
         sdk.observeStylusSettings { key, value ->
             Log.d(TAG, "① stylus setting changed: $key = $value")
         }

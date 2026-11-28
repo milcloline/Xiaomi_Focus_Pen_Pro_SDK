@@ -360,6 +360,22 @@ onChange(int type, int a, int b)
 | `stylus_pencil_engine_version` | "0.3.2" | PencilEngine のバージョン |
 | `stylus_pinch_pressure_adjust` | 1 | ピンチ筆圧調整 |
 
+**機能ID 対応表（設定UIの全選択肢を実機で選択して確定）**:
+
+| ID | 機能 | 備考 |
+|---|---|---|
+| 0 | 割当なし | ⚠️ 書き込むとペン入力全体が停止（実測） |
+| 1 | ブラシ⇄消しゴム 切り替え | double_click の既定値 |
+| 2 | 前のブラシに切り替え | |
+| 3 | カラーホイール表示 | pinch の既定値 |
+| 4 | ブラシ設定を表示 | |
+| 5 | ショートカットパネル表示 | |
+
+- **ID はジエステラ側ではなく機能側に紐づくグローバル番号**（`double_click=4` と
+  `pinch=4` が同一機能「ブラシ設定表示」だったことで確定）
+- 設定画面の選択肢は上記のみ（追加項目なし＝表は完全）
+- `observeStylusSettings()` が設定UIからの連続書き込みを全て捕捉することを実測
+
 **★重大な注意（実測）**: `stylus_double_click_status` と `stylus_pinch_status` を
 `0` に書き込むと、ジェスチャキー注入が止まるだけでなく
 **ペン入力全体（描画/ホバー含む）が停止した**。
@@ -488,6 +504,19 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `engineUnregister(): Boolean` | txn#2 |
 | `engineSetFeature(feature, on): Int?` | txn#3。`FEATURE_COLORPICK/POSTURE/TOUCHFILM` |
 | 定数: `TXN_REGISTER=1 / TXN_UNREGISTER=2 / TXN_TRIGGER=3 / TXN_REGISTER_PKG=4` | transaction 番号 |
+
+### スタイラス設定（§5-6）
+
+| API | 説明 |
+|---|---|
+| `stylusSetting(key, def): Int` | Settings.System から読み取り（権限不要） |
+| `observeStylusSettings(keys, onChange)` / `unobserveStylusSettings()` | 設定変更の監視（ContentObserver・main スレッド通知） |
+| `gestureAssignments(): Pair<Int, Int>` | 現在の割当（double_click, pinch の機能ID） |
+| `StylusKey.DOUBLE_CLICK / PINCH / HOVER_ENABLE / ...` | 実キー定数 |
+| `StylusFunc.NONE / BRUSH_ERASER_TOGGLE / PREV_BRUSH / COLOR_WHEEL / BRUSH_SETTINGS / SHORTCUT_PANEL` | 機能ID（0〜5・全選択肢） |
+| `canWriteStylusSettings()` / `openWriteSettingsScreen(activity)` | 書き込み可否 / 許可画面（WRITE_SETTINGS） |
+| `setStylusSetting(key, value, allowUnsafe): Boolean` | 書き込み＋読み戻し確認。**ID=0 は safety ガードで拒否** |
+| `restoreStylusDefaults(): Boolean` | 実測既定値（double_click=1 / pinch=3）へ復元 |
 
 ### Listener（すべてデフォルト実装つき・必要なものだけ override）
 

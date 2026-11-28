@@ -16,6 +16,14 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"
         android:maxSdkVersion="30" />
 
+    <!-- フォアグラウンドサービス（FocusPenService: 背面受信テンプレート） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- API 34+: foregroundServiceType="connectedDevice" に必須（通常権限・自動付与） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- API 33+: 通知を表示するには実行時許可も要る（無くても startForeground は成功し
+         サービスは稼働するが、通知は非表示になる） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- ★ これを追加：touchservice を「見える」対象にする -->
     <queries>
         <package android:name="com.xiaomi.touchservice" />
@@ -38,6 +46,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- フォアグラウンドサービス（背面受信のテンプレート。SDK_SPEC §10 参照） -->
+        <service
+            android:name=".FocusPenService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
         <provider
     android:name="rikka.shizuku.ShizukuProvider"
     android:authorities="${applicationId}.shizuku"

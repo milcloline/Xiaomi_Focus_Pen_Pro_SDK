@@ -298,6 +298,18 @@ class MyActivity : Activity() {
 `onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
 `onEngineBound()`
 
+### Coroutine（suspend）と背面受信
+
+| API | 説明 |
+|---|---|
+| `suspend startUp(timeoutMs): Boolean` | 発見→接続→init→engine バインドを**一括** |
+| `suspend resolvePen / connectPen / awaitConnected / runInit / awaitGesture / awaitSqueeze / awaitEngineBound / awaitEngineEvent` | 待ち合わせ系（タイムアウト付き。詳細は SDK_SPEC §10-1） |
+| `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | スタイラス設定の読取・変更監視（**権限不要**。機能ID対応表は §5-6） |
+| `FocusPenService.kt`（同梱） | 背面でも fe12 系（squeeze 等）を受信し続ける**フォアグラウンドサービス雛形**（§10-2） |
+
+★Coroutine API の利用には呼び出し側に `kotlinx-coroutines-android` が必要
+（`lifecycleScope.launch { … }` で呼ぶため。SDK ファイル自体は 1 ファイルのまま）。
+
 ---
 
 ## ディレクトリ構成
@@ -307,6 +319,8 @@ class MyActivity : Activity() {
 ├── FocusPenProSDK/                     ← SDK 配布物
 │   ├── FocusPenSdk.kt                  ← SDK 本体（単一ファイル完結）
 │   ├── PenSmokeTest.kt                 ← 最小実行例（スモークテスト）
+│   ├── FocusPenService.kt              ← フォアグラウンドサービス雛形（背面受信）
+│   ├── AndroidManifest.example.xml     ← 追記すべき Manifest の断片
 │   ├── SDK_SPEC.md                     ← 仕様書（プロトコル・実測値）
 │   └── aidl/com/xiaomi/touchservice/pencilengine/
 │       └── IPencilEngineCallback.aidl

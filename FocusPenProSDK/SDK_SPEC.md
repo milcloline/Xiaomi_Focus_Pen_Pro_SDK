@@ -522,8 +522,27 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 
 `onPenConnected` / `onPenDisconnected` / `onHoverProximity` / `onSqueeze(down)` /
 `onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
-`onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onPenError(status, message)` /
-`onRawFe12Frame(raw)` / `onEngineEvent(type, a, b)` / `onEngineBound()`
+`onUnknownFrame(raw)` / `onInitComplete(ok, total)`（`runInitSequence` 完了時に発火）/
+`onPenError(status, message)` / `onRawFe12Frame(raw)` / `onEngineEvent(type, a, b)` /
+`onEngineBound()`
+
+### Coroutine API（suspend — 詳細は §10）
+
+★呼び出し側に `kotlinx-coroutines` が必要（`launch` / `runBlocking` で呼ぶため。
+SDK は `suspendCancellableCoroutine` を使用し、タイムアウトは Handler 実装）。
+
+| API | 説明 |
+|---|---|
+| `suspend resolvePen(timeoutMs): BluetoothDevice?` | `connectAuto` の suspend 版 |
+| `suspend connectPen(timeoutMs): BluetoothDevice?` | 自動発見 → 接続 → GATT 確立まで |
+| `suspend awaitConnected(timeoutMs): Boolean` | 接続確立を待つ（済みなら即 true） |
+| `suspend runInit(timeoutMs): Pair<Int, Int>?` | init を実行し完了を待つ (ok, total) |
+| `suspend awaitInit(timeoutMs): Pair<Int, Int>?` | 自動再生される init の完了を待つ |
+| `suspend awaitGesture(target, timeoutMs): Gesture?` | 次の指定ジェスチャを待つ |
+| `suspend awaitSqueeze(timeoutMs): Boolean` | 次の押し込み（押下）を待つ |
+| `suspend awaitEngineBound(timeoutMs): Boolean` | PencilEngine バインド完了を待つ |
+| `suspend awaitEngineEvent(type?, timeoutMs): Triple<Int, Int, Int>?` | engine onChange を待つ |
+| `suspend startUp(timeoutMs): Boolean` | **ワンショット初期化**（発見→接続→init→engine バインド） |
 
 ---
 
@@ -576,4 +595,85 @@ PencilEngine_Posture:   Client 20751 request pencil posture = true
 # init 再生（自アプリ接続から）
 init[20/20] 5B0101 → ACK=true
 init done: 20/20 ACKed session=ABCD1234
+```
+
+---
+
+## 10. Coroutine API とフォアグラウンドサービス
+
+### 10-1. Coroutine API（suspend）
+
+`FocusPenSdk.kt` の suspend 関数は Kotlin 標準ライブラリ + `suspendCancellableCoroutine`
+（kotlinx.coroutines）で実装されている。**SDK ファイル自体は 1 ファイルのまま**だが、
+呼び出し側は `launch` / `runBlocking` で実行するために `kotlinx-coroutines` を導入する
+必要がある（通常の Android アプリでは既にある）:
+
+```gradle
+implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'  // 以上
+```
+
+```kotlin
+lifecycleScope.launch {
+    if (!sdk.startUp()) return@launch      // 発見→接続→init→engine バインドまで一括
+
+    // あとは suspend で待つだけ
+    sdk.awaitGesture(FocusPenSdk.Gesture.DOUBLE_TAP, 60_000)?.let { g ->
+        Log.i(TAG, "ジェスチャ: ${g.label}")
+    }
+    val (ok, total) = sdk.runInit() ?: (0 to 0)
+    val ev = sdk.awaitEngineEvent(type = 0)   // ColorPick の onChange を待つ
+}
+```
+
+- 全関数に `timeoutMs`（既定 10〜45 秒）。タイムアウト時の戻り値は
+  `false` / `null`（`runInit`/`awaitInit` は `null`）
+- コルーチンがキャンセルされたら待ち合わせも自動で掃除される
+- すべて main スレッド配信のイベントから resume される
+
+**実機検証（2026-11-28）**:
+
+```
+⑤[suspend] resolvePen = 28:CE:15:2B:CF:20
+⑤[suspend] awaitConnected = true
+⑤[suspend] runInit = 20/20
+⑤[suspend] awaitGesture(SQUEEZE) = 押し込み    ← ペン押し込みを suspend で待機→捕捉
+⑤[suspend] coroutine API done
+```
+
+### 10-2. フォアグラウンドサービス（背面受信テンプレート）
+
+同梱の `FocusPenService.kt` は、アプリが背面でも fe12 系（squeeze / hover / バッテリ）と
+PencilEngine callback を受信し続けるための雛形。ホストへの移植手順:
+
+```xml
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+<!-- API 33+: 通知を表示するなら実行時許可 POST_NOTIFICATIONS も要る
+     （無くても startForeground は成功しサービスは稼働するが通知は非表示） -->
+
+<service android:name=".FocusPenService"
+         android:exported="false"
+         android:foregroundServiceType="connectedDevice" />
+```
+
+```kotlin
+context.startForegroundService(Intent(context, FocusPenService::class.java))
+// 終了: context.stopService(Intent(context, FocusPenService::class.java))
+```
+
+- `startForeground()` は `startForegroundService()` の **5 秒以内**に呼ぶ必要がある
+  （テンプレートでは `onStartCommand` の先頭で実行、API 29+ は type 指定付き）
+- **SDK インスタンスはアプリ内に 1 つだけ**にすること（2 つ作ると GATT 接続が競合する）。
+  テンプレートは既存シングルトンを再利用する形になっている
+- ★限界（§7 実測どおり）: **ジェスチャ（KeyEvent 経路）はフォーカス必須のため背面では
+  届かない**。背面で確実に届くのは fe12 系・engine 系のみ
+
+**実機検証（2026-11-28・アプリを HOME に退けた状態でペン押し込み）**:
+
+```
+isForeground=true types=0x00000010 (connectedDevice)
+21:07:53  ① fe12 squeeze down=true   ← 背面で受信
+21:07:59  ① fe12 squeeze down=true
+21:08:05  ① fe12 squeeze down=true
+（③ Gesture via KeyEvent は背面では発火せず = 仕様どおり）
 ```

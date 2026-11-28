@@ -40,4 +40,7 @@ dependencies {
     // Shizuku のクラスが参照する androidx.annotation を classpath に載せる
     // （無いと javac が「不明な列挙型定数 Scope.LIBRARY_GROUP_PREFIX」を警告する）
     implementation 'androidx.annotation:annotation:1.8.2'
+    // Coroutine API（FocusPenSdk の suspend 関数）の呼び出しランタイム。
+    // 呼び出し側は launch / runBlocking 等で呼ぶ（SDK は suspendCancellableCoroutine を使用）
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
 }

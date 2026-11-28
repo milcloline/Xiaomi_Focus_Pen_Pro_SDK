@@ -304,6 +304,18 @@ A minimal runnable example ships as
 `onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
 `onEngineBound()`
 
+### Coroutine (suspend) & background reception
+
+| API | Description |
+|---|---|
+| `suspend startUp(timeoutMs): Boolean` | One-shot setup: discovery → connect → init → engine bind |
+| `suspend resolvePen / connectPen / awaitConnected / runInit / awaitGesture / awaitSqueeze / awaitEngineBound / awaitEngineEvent` | Timeout-aware awaiters (details in SDK_SPEC §10-1) |
+| `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | Read/observe stylus gesture-assignment settings (**no permission needed**, function-ID table in §5-6) |
+| `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded (§10-2) |
+
+★Calling the coroutine API requires `kotlinx-coroutines-android` on the caller side
+(`lifecycleScope.launch { … }`); the SDK file itself stays a single file.
+
 ---
 
 ## Directory layout
@@ -313,6 +325,8 @@ A minimal runnable example ships as
 ├── FocusPenProSDK/                     ← SDK distribution
 │   ├── FocusPenSdk.kt                  ← the SDK (single file)
 │   ├── PenSmokeTest.kt                 ← minimal runnable example (smoke test)
+│   ├── FocusPenService.kt              ← foreground-service template (background rx)
+│   ├── AndroidManifest.example.xml     ← manifest snippet to copy
 │   ├── SDK_SPEC.md                     ← specification (protocol, measured values)
 │   └── aidl/com/xiaomi/touchservice/pencilengine/
 │       └── IPencilEngineCallback.aidl

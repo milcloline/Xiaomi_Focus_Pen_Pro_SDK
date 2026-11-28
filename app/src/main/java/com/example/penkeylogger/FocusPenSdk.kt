@@ -35,6 +35,10 @@ import android.view.KeyEvent
 import android.net.Uri
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * FocusPenSdk — Xiaomi Focus Pen Pro 統合SDK（受信〜送信の全機能を1ファイルに集約）
@@ -67,7 +71,7 @@ import java.util.concurrent.ArrayBlockingQueue
  */
 class FocusPenSdk(
     context: Context,
-    private val listener: Listener,
+    userListener: Listener,
 ) {
 
     // ============================================================
@@ -104,6 +108,51 @@ class FocusPenSdk(
         fun onEngineBound() {}
     }
 
+    /**
+     * 実際の配信先。**全コールバックはここを経由**し、Coroutine API（awaitXxx）の
+     * 内部待ち合わせもここで受けられるようにしている。
+     */
+    private val listener: Listener = object : Listener {
+        override fun onPenConnected() {
+            resumeAll(waitConnected, true)
+            userListener.onPenConnected()
+        }
+        override fun onPenDisconnected() {
+            resumeAll(waitConnected, false)
+            userListener.onPenDisconnected()
+        }
+        override fun onHoverProximity() { userListener.onHoverProximity() }
+        override fun onSqueeze(down: Boolean) {
+            // squeeze 押下は awaitSqueeze と awaitGesture(SQUEEZE) の両方に届ける
+            if (down) resumeGesture(Gesture.SQUEEZE)
+            userListener.onSqueeze(down)
+        }
+        override fun onGestureEvent(code: Int, payload: ByteArray) {
+            gestureFromCode(code)?.let { resumeGesture(it) }
+            userListener.onGestureEvent(code, payload)
+        }
+        override fun onImuFrame(axes: ShortArray, raw: ByteArray) { userListener.onImuFrame(axes, raw) }
+        override fun onBattery(levelPercent: Int) { userListener.onBattery(levelPercent) }
+        override fun onUnknownFrame(raw: ByteArray) { userListener.onUnknownFrame(raw) }
+        override fun onInitComplete(okCount: Int, total: Int) {
+            resumeAll(waitInit, okCount to total)
+            userListener.onInitComplete(okCount, total)
+        }
+        override fun onPenError(status: Int, message: String) {
+            resumeAll(waitConnected, false)   // 接続待ちの失敗を早期に確定させる
+            userListener.onPenError(status, message)
+        }
+        override fun onRawFe12Frame(raw: ByteArray) { userListener.onRawFe12Frame(raw) }
+        override fun onEngineEvent(type: Int, a: Int, b: Int) {
+            resumeEngineEvent(type, a, b)
+            userListener.onEngineEvent(type, a, b)
+        }
+        override fun onEngineBound() {
+            resumeAll(waitEngineBound, true)
+            userListener.onEngineBound()
+        }
+    }
+
     // ============================================================
     // ジェスチャ（KeyEvent スキャンコード ↔ HID usage ↔ 意味）※実機検証済み
     // ============================================================
@@ -138,6 +187,7 @@ class FocusPenSdk(
         }
         val g = Gesture.fromScanCode(scan) ?: return null
         Log.d(TAG, "Gesture: ${g.label} (scan=0x%02X hid=0x%02X)".format(scan, g.hidUsage))
+        resumeGesture(g)   // Coroutine API（awaitGesture/awaitSqueeze）へ通知
         return g
     }
 
@@ -150,6 +200,15 @@ class FocusPenSdk(
     private var gatt: BluetoothGatt? = null
     private var cmdChar: BluetoothGattCharacteristic? = null
     @Volatile private var bleConnected = false
+
+    // ---- Coroutine API: 待ち合わせリスト（resume 後はすぐ掃除される） ----
+    private val waitConnected = CopyOnWriteArrayList<CancellableContinuation<Boolean>>()
+    private val waitInit = CopyOnWriteArrayList<CancellableContinuation<Pair<Int, Int>>>()
+    private val waitGesture = CopyOnWriteArrayList<Pair<Gesture, CancellableContinuation<Gesture>>>()
+    private val waitSqueeze = CopyOnWriteArrayList<CancellableContinuation<Boolean>>()
+    private val waitEngineBound = CopyOnWriteArrayList<CancellableContinuation<Boolean>>()
+    private val waitEngineEvent =
+        CopyOnWriteArrayList<Pair<Int?, CancellableContinuation<Triple<Int, Int, Int>>>>()
 
     /** fe12 ACK フレームの受け渡し（init シーケンスの応答待ちに使用） */
     private val ackQueue = ArrayBlockingQueue<ByteArray>(32)
@@ -424,6 +483,135 @@ class FocusPenSdk(
         return ok
     }
 
+    // ============================================================
+    // Coroutine API（suspend）— SDK 本体は Kotlin 標準ライブラリのみ（追加依存なし）
+    // 呼び出し側は kotlinx-coroutines の launch / runBlocking 等から呼ぶ
+    // ============================================================
+
+    /** 同じ値で全待機者を完了させる（内部用） */
+    private fun <T> resumeAll(list: CopyOnWriteArrayList<CancellableContinuation<T>>, value: T) {
+        val snapshot = list.toList()
+        list.clear()
+        snapshot.forEach { if (it.isActive) it.resume(value) }
+    }
+
+    /** 該当ジェスチャの待機者を完了させる（squeeze は squeeze 待ちリストも兼ねる） */
+    private fun resumeGesture(g: Gesture) {
+        val snapshot = waitGesture.toList()
+        waitGesture.removeAll { it.first == g }
+        snapshot.forEach { (want, cont) -> if (want == g && cont.isActive) cont.resume(g) }
+        if (g == Gesture.SQUEEZE) resumeAll(waitSqueeze, true)
+    }
+
+    /** engine onChange の待機者を完了させる（type=null は任意の type で一致） */
+    private fun resumeEngineEvent(type: Int, a: Int, b: Int) {
+        val snapshot = waitEngineEvent.toList()
+        waitEngineEvent.removeAll { it.first == null || it.first == type }
+        snapshot.forEach { (want, cont) ->
+            if ((want == null || want == type) && cont.isActive) cont.resume(Triple(type, a, b))
+        }
+    }
+
+    /** fe12 のジェスチャコード → Gesture（linuxScan / HID usage の両方で照会） */
+    private fun gestureFromCode(code: Int): Gesture? =
+        Gesture.fromScanCode(code) ?: Gesture.entries.find { it.hidUsage == code }
+
+    /**
+     * suspend 待ち合わせの共通実装（標準ライブラリのみ）。
+     * [register] が待機者を登録し、[timeoutMs] を過ぎると [timeoutValue] で返る。
+     * 完了・キャンセル時は [unregister] で必ず掃除される。
+     */
+    private suspend fun <T> awaitT(
+        timeoutMs: Long,
+        timeoutValue: T,
+        register: (CancellableContinuation<T>) -> Unit,
+        unregister: (CancellableContinuation<T>) -> Unit,
+    ): T {
+        var mine: CancellableContinuation<T>? = null
+        try {
+            return suspendCancellableCoroutine { cont ->
+                mine = cont
+                if (timeoutMs > 0) {
+                    main.postDelayed({ if (cont.isActive) cont.resume(timeoutValue) }, timeoutMs)
+                }
+                register(cont)
+            }
+        } finally {
+            mine?.let { r -> try { unregister(r) } catch (_: Throwable) {} }
+        }
+    }
+
+    /** [connectAuto] の suspend 版: ペンを自動発見する（見つからなければ null） */
+    suspend fun resolvePen(timeoutMs: Long = 12_000): BluetoothDevice? =
+        awaitT<BluetoothDevice?>(timeoutMs, null, { cont ->
+            resolvePenAddress { dev, _ -> if (cont.isActive) cont.resume(dev) }
+        }, {})
+
+    /** 自動発見 → 接続 → GATT 確立まで待つ。成功時はデバイス、失敗時は null */
+    suspend fun connectPen(timeoutMs: Long = 20_000): BluetoothDevice? {
+        val dev = resolvePen(minOf(timeoutMs, 12_000)) ?: return null
+        connect(dev.address)
+        return if (awaitConnected(timeoutMs)) dev else null
+    }
+
+    /** GATT 接続確立（notify 購読完了）を待つ。既に接続済みなら即 true */
+    suspend fun awaitConnected(timeoutMs: Long = 15_000): Boolean {
+        if (bleConnected) return true
+        return awaitT(timeoutMs, false, { waitConnected.add(it) }, { waitConnected.remove(it) })
+    }
+
+    /** init シーケンスの完了 (ok, total) を待つ（タイムアウトは null） */
+    suspend fun awaitInit(timeoutMs: Long = 20_000): Pair<Int, Int>? =
+        awaitT<Pair<Int, Int>?>(timeoutMs, null, { waitInit.add(it) }, { waitInit.remove(it) })
+
+    /** init を実行して完了を待つ。戻り値 = (ACK 成功数, コマンド数) */
+    suspend fun runInit(timeoutMs: Long = 25_000): Pair<Int, Int>? =
+        awaitT<Pair<Int, Int>?>(timeoutMs, null, { cont ->
+            runInitSequence { ok, total -> if (cont.isActive) cont.resume(ok to total) }
+        }, {})
+
+    /** 次に [target] のジェスチャが発生するのを待つ（発生したらその Gesture、なければ null） */
+    suspend fun awaitGesture(target: Gesture, timeoutMs: Long = 30_000): Gesture? =
+        awaitT<Gesture?>(timeoutMs, null, { waitGesture.add(target to it) }, { waitGesture.remove(target to it) })
+
+    /** 次の押し込み（squeeze 押下）を待つ */
+    suspend fun awaitSqueeze(timeoutMs: Long = 30_000): Boolean =
+        awaitT(timeoutMs, false, { waitSqueeze.add(it) }, { waitSqueeze.remove(it) })
+
+    /** PencilEngine バインド完了を待つ（[bindEngine] の後に呼ぶ） */
+    suspend fun awaitEngineBound(timeoutMs: Long = 10_000): Boolean {
+        if (engineBinder != null) return true
+        return awaitT(timeoutMs, false, { waitEngineBound.add(it) }, { waitEngineBound.remove(it) })
+    }
+
+    /** PencilEngine の onChange を待つ（type 指定可・null なら任意）。戻り値 = (type, a, b) */
+    suspend fun awaitEngineEvent(type: Int? = null, timeoutMs: Long = 30_000): Triple<Int, Int, Int>? =
+        awaitT<Triple<Int, Int, Int>?>(timeoutMs, null, { waitEngineEvent.add(type to it) }, { waitEngineEvent.remove(type to it) })
+
+    /**
+     * Coroutine 向けワンショット初期化: 自動発見 → 接続 → init → PencilEngine バインド。
+     *
+     * ```kotlin
+     * lifecycleScope.launch { if (sdk.startUp()) { /* ペン準備完了 */ } }
+     * ```
+     *
+     * 既に初期化済みのインスタンスでも安全（各工程が冪等にスキップされる）。
+     * @return 全工程が成功したら true
+     */
+    suspend fun startUp(timeoutMs: Long = 45_000): Boolean {
+        val dev = connectPen(timeoutMs) ?: return false
+        Log.i(TAG, "startUp: connected ${dev.address}")
+        if (!initWasRun) {
+            val res = runInit(timeoutMs) ?: return false
+            if (res.first == 0) return false
+            Log.i(TAG, "startUp: init ${res.first}/${res.second}")
+        }
+        bindEngine()
+        if (!awaitEngineBound(15_000)) return false
+        Log.i(TAG, "startUp: ready")
+        return true
+    }
+
     fun isBleConnected(): Boolean = bleConnected
 
     // ============================================================
@@ -648,7 +836,10 @@ class FocusPenSdk(
                 try { Thread.sleep(60) } catch (_: InterruptedException) {}
             }
             Log.i(TAG, "init done: $ok/${seq.size} ACKed session=${session.toHex()}")
-            onDone?.let { cb -> main.post { cb(ok, seq.size) } }
+            main.post {
+                listener.onInitComplete(ok, seq.size)   // 一括待ちはここが合図
+                onDone?.invoke(ok, seq.size)
+            }
         }.apply { name = "pen-init" }.start()
     }
 

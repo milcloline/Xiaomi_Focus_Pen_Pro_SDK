@@ -1,8 +1,12 @@
 package com.example.penkeylogger
 
 import android.app.Activity
+import android.content.Intent
 import android.util.Log
 import android.view.KeyEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * FocusPenSdk.kt 単体の実機スモークテスト。
@@ -55,8 +59,44 @@ object PenSmokeTest {
             Log.d(TAG, "① stylus setting changed: $key = $value")
         }
         sdk.bindEngine()           // ②: PencilEngine
+
+        // ④: フォアグラウンドサービス（背面受信テンプレート）を起動
+        try {
+            activity.startForegroundService(Intent(activity, FocusPenService::class.java))
+        } catch (e: Exception) {
+            Log.w(TAG, "④ service start failed: ${e.message}")
+        }
+        // ⑤: Coroutine API 検証
+        verifyCoroutineApi(sdk)
+
         pen = sdk
         return sdk
+    }
+
+    /** サービス等、Activity 以外からも同一インスタンスを取得（未初期化なら null） */
+    @JvmStatic
+    fun sdk(): FocusPenSdk? = pen
+
+    /**
+     * Coroutine API（suspend 関数）の実機検証。
+     * 依存: kotlinx-coroutines-android（呼び出し側ランタイム。SDK 本体は suspendCancellableCoroutine を使用）
+     */
+    private fun verifyCoroutineApi(sdk: FocusPenSdk) {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val dev = sdk.resolvePen(8_000)
+                Log.d(TAG, "⑤[suspend] resolvePen = ${dev?.address ?: "null"}")
+                Log.d(TAG, "⑤[suspend] awaitConnected = ${sdk.awaitConnected(3_000)}")
+                val init = sdk.runInit(25_000)
+                Log.d(TAG, "⑤[suspend] runInit = ${init?.first ?: "?"}/${init?.second ?: "?"}")
+                Log.d(TAG, "⑤[suspend] awaitGesture(SQUEEZE) 待ち（ペンを1回押し込んでください / 60s）")
+                val g = sdk.awaitGesture(FocusPenSdk.Gesture.SQUEEZE, 60_000)
+                Log.d(TAG, "⑤[suspend] awaitGesture(SQUEEZE) = ${g?.label ?: "timeout"}")
+                Log.d(TAG, "⑤[suspend] coroutine API done")
+            } catch (e: Throwable) {
+                Log.e(TAG, "⑤[suspend] error: $e")
+            }
+        }
     }
 
     /** Activity.dispatchKeyEvent から呼ぶ（③: ジェスチャ） */

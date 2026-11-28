@@ -118,7 +118,8 @@ class MyActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        pen.connect("28:CE:15:2B:CF:20")   // ペンの BLE アドレス
+        pen.connectAuto()                   // ★ペンを自動発見して接続（アドレス不要）
+        //  明示的に指定する場合: pen.connect("28:CE:15:2B:CF:20")
         pen.bindEngine()                    // 登録+TouchFilm/Posture 自動有効化
     }
 
@@ -142,6 +143,26 @@ class MyActivity : Activity() {
 ---
 
 ## 4. BLE プロトコル仕様（①の経路）
+
+### 4-0. ペンの自動発見（`connectAuto()` / `resolvePenAddress()`）
+
+アドレスのハードコード不要。**最初に見つかった手段**で解決する:
+
+| 順 | 手段 | 必要権限 | 備考 |
+|---|---|---|---|
+| ① | キャッシュ（以前の解決結果。SharedPreferences） | なし | `forgetPen()` で消せる |
+| ② | ボンディング済みデバイスから名前一致（"focus pen" 含む・大小文字無視） | BLUETOOTH_CONNECT | **通常はここで解決される**（ペンはペアリング済み） |
+| ③ | 接続中デバイス（`getConnectedDevices(GATT / HID_DEVICE)`） | BLUETOOTH_CONNECT | ペンはシステムの HOGP リンクで常時接続 |
+| ④ | BLE スキャン（8秒・名前一致 or アドバタイズ UUID `0xFE10`） | API31+: `BLUETOOTH_SCAN`（neverForLocation 推奨）/ 〜API30: `ACCESS_FINE_LOCATION` | ペンがシステム接続中はアドバタイズしないことが多く、最終手段 |
+
+- 実測: **②bonded で即解決**（`pen resolved: 28:CE:15:2B:CF:20 via bonded`）
+- 結果は `(BluetoothDevice?, how)` で main スレッドへ返却。`how` は `cache / bonded / connected / scan / scan-timeout / no-adapter`
+- `④` を使う場合は Manifest に `BLUETOOTH_SCAN` を追加し、実行時要求もホスト側で行うこと:
+
+```xml
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation"/>
+```
 
 ### 4-1. GATT 構成
 
@@ -385,7 +406,10 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 
 | API | 説明 |
 |---|---|
-| `connect(address: String)` | BLE 接続（autoConnect=true） |
+| `connect(address: String)` | BLE 接続（autoConnect=true・アドレス明示） |
+| `connectAuto(onResult: ((BluetoothDevice?, String) -> Unit)?)` | **自動発見して接続**（§4-0） |
+| `resolvePenAddress(onResult: (BluetoothDevice?, String) -> Unit)` | 自動発見のみ（接続しない） |
+| `forgetPen()` | 解決アドレスのキャッシュを消す |
 | `disconnect()` | 切断＋engineUnbind |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |

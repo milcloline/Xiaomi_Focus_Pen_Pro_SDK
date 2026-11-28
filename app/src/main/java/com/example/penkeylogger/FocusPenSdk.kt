@@ -8,10 +8,15 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -174,6 +179,134 @@ class FocusPenSdk(
     }
 
     fun isBleConnected(): Boolean = bleConnected
+
+    // ============================================================
+    // BLE: ペンの自動発見（アドレス解決）
+    // ============================================================
+
+    /**
+     * ペンを自動発見して接続する（アドレスのハードコード不要）。
+     *
+     * 発見順（最初に見つかったものを使用）:
+     *  ① キャッシュ（以前 resolve したアドレス。SharedPreferences）
+     *  ② ボンディング済みデバイス（名前に "focus pen" を含む）
+     *  ③ 接続中デバイス（GATT / HID_DEVICE。ペンはシステムに常時接続されている）
+     *  ④ BLE スキャン（8秒。ペンがアドバタイズしている場合のみ見つかる）
+     *
+     * ※④には実行時権限が必要:
+     *   API 31+: BLUETOOTH_SCAN（Manifest で neverForLocation 推奨）
+     *   〜API 30: ACCESS_FINE_LOCATION
+     *   ペンはシステム接続中はアドバタイズしないことが多いため、通常は②③で解決される。
+     *
+     * @param onResult (解決したデバイス or null, 解決方法) — main スレッドで呼ばれる
+     */
+    fun connectAuto(onResult: ((BluetoothDevice?, String) -> Unit)? = null) {
+        resolvePenAddress { dev, how ->
+            if (dev != null) connect(dev.address)
+            onResult?.let { cb -> main.post { cb(dev, how) } }
+        }
+    }
+
+    /** ペンを自動発見する（接続はしない）。結果は main スレッドで返る */
+    fun resolvePenAddress(onResult: (BluetoothDevice?, String) -> Unit) {
+        val report: (BluetoothDevice?, String) -> Unit = { d, how ->
+            Log.i(TAG, "pen resolved: ${d?.address ?: "(not found)"} via $how")
+            main.post { onResult(d, how) }
+        }
+        val mgr = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = mgr?.adapter
+        if (adapter == null) { report(null, "no-adapter"); return }
+
+        // ① キャッシュ
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, 0)
+        prefs.getString(PREF_ADDR, null)?.let { addr ->
+            try {
+                report(adapter.getRemoteDevice(addr), "cache")
+                return
+            } catch (_: IllegalArgumentException) { /* 無効なキャッシュ → 次へ */ }
+        }
+
+        // ② ボンディング済み（ペンはペアリング済みのはず）
+        try {
+            adapter.bondedDevices.firstOrNull { isFocusPenName(it.name) }?.let {
+                savePenAddress(it.address)
+                report(it, "bonded"); return
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "bondedDevices 取得失敗（BLUETOOTH_CONNECT 未許可）: ${e.message}")
+        }
+
+        // ③ 接続中（ペンはシステムの HOGP リンクで常時接続されている）
+        val candidates = ArrayList<BluetoothDevice>()
+        try { mgr.getConnectedDevices(BluetoothProfile.GATT)?.let { candidates.addAll(it) } }
+        catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT >= 28) {
+            try { mgr.getConnectedDevices(BluetoothProfile.HID_DEVICE)?.let { candidates.addAll(it) } }
+            catch (_: Exception) {}
+        }
+        candidates.firstOrNull { isFocusPenName(it.name) }?.let {
+            savePenAddress(it.address)
+            report(it, "connected"); return
+        }
+
+        // ④ BLE スキャン（ペンがアドバタイズ中の場合のみ）
+        startPenScan(adapter, 8000) { d ->
+            if (d == null) report(null, "scan-timeout")
+            else { savePenAddress(d.address); report(d, "scan") }
+        }
+    }
+
+    /** 解決済みアドレスのキャッシュを消す（ペンを替えたとき等） */
+    fun forgetPen() {
+        appCtx.getSharedPreferences(PREFS_NAME, 0).edit().remove(PREF_ADDR).apply()
+    }
+
+    private fun savePenAddress(address: String) {
+        appCtx.getSharedPreferences(PREFS_NAME, 0).edit().putString(PREF_ADDR, address).apply()
+    }
+
+    private fun isFocusPenName(name: String?): Boolean =
+        name != null && name.lowercase().contains(PEN_NAME_KEYWORD)
+
+    private var scanCb: ScanCallback? = null
+
+    /** BLE スキャン。timeoutMs 内に見つからなければ null で返す */
+    private fun startPenScan(adapter: android.bluetooth.BluetoothAdapter, timeoutMs: Long, onDone: (BluetoothDevice?) -> Unit) {
+        val scanner = try { adapter.bluetoothLeScanner } catch (e: Exception) { null }
+        if (scanner == null) { Log.w(TAG, "BLE scanner なし"); onDone(null); return }
+        var found: BluetoothDevice? = null
+        val cb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (found != null) return
+                val d = result.device
+                val name = result.scanRecord?.deviceName ?: d.name
+                val advUuids = result.scanRecord?.serviceUuids
+                val hit = isFocusPenName(name)
+                        || advUuids?.any { it.uuid == UUID_FE10_ADVERTISED } == true
+                if (hit) {
+                    found = d
+                    stopPenScan(scanner)
+                    onDone(d)
+                }
+            }
+        }
+        scanCb = cb
+        try {
+            scanner.startScan(emptyList(), ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+            main.postDelayed({
+                if (found == null) { stopPenScan(scanner); onDone(null) }
+            }, timeoutMs)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "スキャン権限なし（BLUETOOTH_SCAN / 位置情報）: ${e.message}")
+            onDone(null)
+        }
+    }
+
+    private fun stopPenScan(scanner: android.bluetooth.le.BluetoothLeScanner) {
+        scanCb?.let { try { scanner.stopScan(it) } catch (_: Exception) {} }
+        scanCb = null
+    }
 
     // ============================================================
     // BLE: 送信（コマンド）
@@ -515,6 +648,14 @@ class FocusPenSdk(
 
     companion object {
         private const val TAG = "FocusPenSdk"
+
+        // ---- 自動発見 ----
+        private const val PREFS_NAME = "focus_pen_sdk"
+        private const val PREF_ADDR = "pen_address"
+        private const val PEN_NAME_KEYWORD = "focus pen"
+        /** アドバタイズに含まれる場合がある fe10（16bit UUID の標準ベース） */
+        private val UUID_FE10_ADVERTISED: UUID =
+            UUID.fromString("0000fe10-0000-1000-8000-00805f9b34fb")
 
         // ---- GATT UUID ----
         private val SVC_FE10: UUID = UUID.fromString("0000fe10-aa6c-462a-964a-7f2ed5b3e512")

@@ -161,6 +161,8 @@ public class MainActivity extends Activity
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         setContentView(root);
+        // ★自動発見検証: Kotlin SDK（connectAuto）のみでペンを見つけて接続する
+        PenSmokeTest.start(this);
         pen = new XiaomiFocusPenBridge(this, this);
 
 
@@ -820,6 +822,7 @@ public class MainActivity extends Activity
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        PenSmokeTest.onKey(event);   // ★自動発見検証（Kotlin SDK でジェスチャ判別）
         if (event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getRepeatCount() == 0) {
             String dev = event.getDevice() != null

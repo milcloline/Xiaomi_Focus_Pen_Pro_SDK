@@ -12,7 +12,6 @@ import android.view.KeyEvent
  */
 object PenSmokeTest {
     private const val TAG = "PenSmoke"
-    private const val PEN_ADDRESS = "28:CE:15:2B:CF:20"
 
     private var pen: FocusPenSdk? = null
 
@@ -30,7 +29,10 @@ object PenSmokeTest {
                 Log.d(TAG, "② onChange(type=$type, a=$a, b=$b)")
             }
         })
-        sdk.connect(PEN_ADDRESS)   // ①: BLE
+        // ①: ペンを自動発見して接続（アドレスのハードコードなし）
+        sdk.connectAuto { dev, how ->
+            Log.d(TAG, "① pen resolved: ${dev?.address ?: "(not found)"} via $how")
+        }
         sdk.bindEngine()           // ②: PencilEngine
         pen = sdk
         return sdk

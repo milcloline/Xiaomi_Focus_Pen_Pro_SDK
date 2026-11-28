@@ -234,7 +234,7 @@ class MyActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        pen.connect("28:CE:15:2B:CF:20")   // ペンの BLE アドレス
+        pen.connectAuto()                   // ペンを自動発見して接続（アドレス不要）
         pen.bindEngine()                    // 登録 + TouchFilm/Posture 自動有効化
     }
 

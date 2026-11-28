@@ -239,7 +239,7 @@ class MyActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        pen.connect("28:CE:15:2B:CF:20")   // pen BLE address
+        pen.connectAuto()                   // auto-discover the pen (no address needed)
         pen.bindEngine()                    // register + auto-enable TouchFilm/Posture
     }
 

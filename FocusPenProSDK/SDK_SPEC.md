@@ -239,6 +239,29 @@ fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**�
 - 静止時 `az≈0x1000`(4096, 1G)、ジェスチャ時に gy/gx が数千に振れる
 - **受信は不可能**（§7）。parse 実装のみ提供
 
+### 4-7. 堅牢性（書き込みキュー / BT 自動リカバリ / エラー通知）
+
+- **書き込み直列化キュー**: すべての fe11 書き込み（vibrate / init / enableImuStream /
+  sendRawCommand）は単一スレッドのキューを通る。GATT は連続 write を取りこぼす
+  ことがあるため、各 write 後に 30ms の間隔を空けている
+- **BT 自動リカバリ**（`autoRecovery = true` が既定）:
+  - Bluetooth OFF → `onPenDisconnected()`
+  - Bluetooth ON → 1.2秒後に自動再接続 → bridge ready 後、**init を実行済みなら自動再生**
+    （ストリーム/セッションの復元。実測: `81 02 71 03`（バージョンACK）まで確認）
+- **エラー通知**: GATT 切断の `status≠0` や書き込み失敗は `onPenError(status, message)` へ
+- **バージョン取得**: init cmd#3（`0100`）の ACK `81-02-71-03` から
+  `penVersion()` で参照可能（"71 03" 形式の生バイト列）
+
+### 4-8. 生フレーム / 生コマンド（プロトコル観察用）
+
+| API | 説明 |
+|---|---|
+| `sendRawCommand(bytes: ByteArray)` | 任意の fe11 コマンド送信 |
+| `Listener.onRawFe12Frame(raw)` | **すべての** fe12 フレーム（ACK 含む・間引きなし） |
+
+既知イベント以外のフレームは `onUnknownFrame(raw)` にも流れる（1秒に1本へ間引き）。
+新しいコマンドを発見したらこの 2 つで観察 → 定数/API に昇格、が拡張フロー。
+
 ---
 
 ## 5. PencilEngine 仕様（②の経路）
@@ -410,6 +433,10 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `connectAuto(onResult: ((BluetoothDevice?, String) -> Unit)?)` | **自動発見して接続**（§4-0） |
 | `resolvePenAddress(onResult: (BluetoothDevice?, String) -> Unit)` | 自動発見のみ（接続しない） |
 | `forgetPen()` | 解決アドレスのキャッシュを消す |
+| `missingPermissions(): List<String>` | 欠けている実行時権限の一覧（ホスト側で要求する） |
+| `sendRawCommand(bytes: ByteArray)` | 任意の fe11 コマンド送信（§4-8） |
+| `penVersion(): String?` | ファームウェアバージョン（init 後に取得、§4-7） |
+| `autoRecovery: Boolean` | BT OFF→ON の自動再接続＋init 再生（既定 true） |
 | `disconnect()` | 切断＋engineUnbind |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
@@ -438,8 +465,8 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 
 `onPenConnected` / `onPenDisconnected` / `onHoverProximity` / `onSqueeze(down)` /
 `onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
-`onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
-`onEngineBound()`
+`onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onPenError(status, message)` /
+`onRawFe12Frame(raw)` / `onEngineEvent(type, a, b)` / `onEngineBound()`
 
 ---
 

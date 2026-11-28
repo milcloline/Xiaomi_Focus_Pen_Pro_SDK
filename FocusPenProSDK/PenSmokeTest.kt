@@ -17,13 +17,24 @@ object PenSmokeTest {
 
     @JvmStatic
     fun start(activity: Activity): FocusPenSdk {
+        pen?.let { return it }   // Activity 再生成時にインスタンスを重複させない
         val sdk = FocusPenSdk(activity, object : FocusPenSdk.Listener {
             override fun onPenConnected() { Log.d(TAG, "① BLE ready") }
             override fun onPenDisconnected() { Log.d(TAG, "① BLE disconnected") }
             override fun onSqueeze(down: Boolean) { Log.d(TAG, "① fe12 squeeze down=$down") }
             override fun onHoverProximity() { Log.d(TAG, "① fe12 hover") }
             override fun onBattery(levelPercent: Int) { Log.d(TAG, "① battery=$levelPercent%") }
-            override fun onInitComplete(okCount: Int, total: Int) { Log.d(TAG, "① init $okCount/$total") }
+            override fun onInitComplete(okCount: Int, total: Int) {
+                Log.d(TAG, "① init $okCount/$total")
+            }
+            override fun onPenError(status: Int, message: String) {
+                Log.w(TAG, "① error status=$status $message")
+            }
+            override fun onRawFe12Frame(raw: ByteArray) {
+                // ACK 等を観察（間引きなし）
+                val b0 = raw[0].toInt() and 0xFF
+                if (b0 == 0x81) Log.d(TAG, "① version ACK: ${raw.joinToString(" ") { "%02X".format(it) }}")
+            }
             override fun onEngineBound() { Log.d(TAG, "② engine bound (登録+TouchFilm+Posture 完了)") }
             override fun onEngineEvent(type: Int, a: Int, b: Int) {
                 Log.d(TAG, "② onChange(type=$type, a=$a, b=$b)")

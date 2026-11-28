@@ -103,6 +103,27 @@ interface IPencilEngineCallback {
 ※ 実測では Kotlin から `Binder.onTransact`（protected）を override できない
    環境問題があったため、AIDL 生成 Stub を使う構成としている。
 
+**★AIDL の `package com.xiaomi.touchservice.pencilengine;` は「絶対に変更禁止」**
+（これはシステム側 interface の descriptor＝プロトコルの一部。変えると
+`DESCRIPTOR` がズレて callback が成立しない）。ディレクトリ構成
+`aidl/com/xiaomi/touchservice/pencilengine/` もそのまま配置すること。
+
+### 2-4. ファイル配置と `package` の書き換え
+
+| ファイル | 移植時の扱い |
+|---|---|
+| `FocusPenSdk.kt` | **先頭の `package com.example.penkeylogger` を自アプリのパッケージに書き換える（これだけ）**。SDK は他ファイルを一切参照しない自己完結のため、この1行以外の変更は不要（エンジン側 AIDL は FQN 直書きなので import 調整も不要） |
+| `PenSmokeTest.kt` / `FocusPenService.kt` | 雛形。使うなら **2つを同一パッケージに統一**して配置（互いに参照し合う: `FocusPenService` → `PenSmokeTest.sdk()`）。不要なら削除してよい |
+| `aidl/com/xiaomi/.../IPencilEngineCallback.aidl` | **package ともディレクトリともに変更禁止**（§2-3 参照） |
+| `AndroidManifest.example.xml` の断片 | `<service android:name=".FocusPenService">` の `.` は **applicationId の先頭**を指す相対名。package 書き換え後もそのまま動く |
+
+- `package` と `applicationId` は別物。`applicationId`（Play ストア上の ID）と
+  **一致させる必要はなく**、アプリ内で一意なパッケージ名であれば何でもよい
+- ファイルの置き場所は慣習として `src/main/java/<package のパス>/` に合わせる
+  （Kotlin は場所と package の一致を強制しない）
+- 例: `package com.yourcompany.pen` にするなら
+  `app/src/main/java/com/yourcompany/pen/FocusPenSdk.kt`
+
 ---
 
 ## 3. クイックスタート

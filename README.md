@@ -264,6 +264,17 @@ A minimal runnable example ships as
 [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt)
 (a harness consisting of ~20 lines of SDK calls only).
 
+### Changing the `package` when porting
+
+| File | What to do |
+|---|---|
+| `FocusPenSdk.kt` | Replace the leading `package com.example.penkeylogger` with **your app's package — that's the only edit needed**. The SDK is self-contained (references no other file in this repo) |
+| `PenSmokeTest.kt` / `FocusPenService.kt` | Templates. If you keep them, put them in the **same package as each other** (they reference one another). Safe to delete otherwise |
+| `aidl/…/IPencilEngineCallback.aidl` | **Never change its package or directory** (the Binder descriptor is part of the protocol) |
+
+`package` and `applicationId` are independent — they do **not** have to match
+(details in SDK_SPEC §2-4).
+
 ---
 
 ## API reference

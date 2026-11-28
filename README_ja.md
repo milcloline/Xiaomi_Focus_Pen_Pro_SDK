@@ -258,6 +258,16 @@ class MyActivity : Activity() {
 最小の実行例として [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt)
 （SDK 呼び出し 20 行のみのハーネス）が同梱されています。
 
+### 持ち出し（移植）時のパッケージ書き換え
+
+| ファイル | 扱い |
+|---|---|
+| `FocusPenSdk.kt` | 先頭の `package com.example.penkeylogger` を**自アプリのパッケージに変える（これだけ）**。SDK は他ファイルを参照しない自己完結なので、これ以外の変更は不要 |
+| `PenSmokeTest.kt` / `FocusPenService.kt` | 雛形。使うなら同一パッケージに統一（互いに参照し合う）。不要なら削除可 |
+| `aidl/…/IPencilEngineCallback.aidl` | **package・ディレクトリとも変更禁止**（Binder descriptor がプロトコルの一部） |
+
+`package` と `applicationId` は別物で一致不要です（詳細は SDK_SPEC §2-4）。
+
 ---
 
 ## API リファレンス

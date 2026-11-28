@@ -332,12 +332,16 @@ class FocusPenSdk(
         }
 
         // ③ 接続中（ペンはシステムの HOGP リンクで常時接続されている）
+        val hasConnect = appCtx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
         val candidates = ArrayList<BluetoothDevice>()
-        try { mgr.getConnectedDevices(BluetoothProfile.GATT)?.let { candidates.addAll(it) } }
-        catch (_: Exception) {}
-        if (Build.VERSION.SDK_INT >= 28) {
-            try { mgr.getConnectedDevices(BluetoothProfile.HID_DEVICE)?.let { candidates.addAll(it) } }
+        if (hasConnect) {
+            try { mgr.getConnectedDevices(BluetoothProfile.GATT)?.let { candidates.addAll(it) } }
             catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT >= 28) {
+                try { mgr.getConnectedDevices(BluetoothProfile.HID_DEVICE)?.let { candidates.addAll(it) } }
+                catch (_: Exception) {}
+            }
         }
         candidates.firstOrNull { isFocusPenName(it.name) }?.let {
             savePenAddress(it.address)
@@ -374,7 +378,8 @@ class FocusPenSdk(
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 if (found != null) return
                 val d = result.device
-                val name = result.scanRecord?.deviceName ?: d.name
+                val name = result.scanRecord?.deviceName
+                    ?: try { d.name } catch (e: SecurityException) { null }
                 val advUuids = result.scanRecord?.serviceUuids
                 val hit = isFocusPenName(name)
                         || advUuids?.any { it.uuid == UUID_FE10_ADVERTISED } == true
@@ -386,6 +391,19 @@ class FocusPenSdk(
             }
         }
         scanCb = cb
+        // スキャン権限を明示チェック（API31+: BLUETOOTH_SCAN / 〜API30: 位置情報）
+        val denied = if (Build.VERSION.SDK_INT >= 31) {
+            appCtx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) !=
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            appCtx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+                PackageManager.PERMISSION_GRANTED
+        }
+        if (denied) {
+            Log.w(TAG, "スキャン権限なし — ④BLEスキャンをスキップ（②③で解決される）")
+            onDone(null)
+            return
+        }
         try {
             scanner.startScan(emptyList(), ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
@@ -399,6 +417,13 @@ class FocusPenSdk(
     }
 
     private fun stopPenScan(scanner: android.bluetooth.le.BluetoothLeScanner) {
+        val hasScan = if (Build.VERSION.SDK_INT >= 31)
+            appCtx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) ==
+                PackageManager.PERMISSION_GRANTED
+        else
+            appCtx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!hasScan) { scanCb = null; return }
         scanCb?.let { try { scanner.stopScan(it) } catch (_: Exception) {} }
         scanCb = null
     }

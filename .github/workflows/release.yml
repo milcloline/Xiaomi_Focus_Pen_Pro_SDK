@@ -5,8 +5,8 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: read
-  packages: write
+  contents: write   # GitHub Release の作成（AAR 添付）に必要
+  packages: write   # GitHub Packages（maven）への公開に必要
 
 jobs:
   publish:
@@ -39,3 +39,38 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           ./gradlew :focuspen:publishReleasePublicationToGitHubPackagesRepository \
             -PfocuspenVersion="$VERSION" --no-daemon --console=plain
+
+      - name: Build release artifacts
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew :focuspen:assembleRelease :focuspen:releaseSourcesJar \
+            -PfocuspenVersion="$VERSION" --no-daemon --console=plain
+          mkdir -p dist
+          cp focuspen/build/outputs/aar/focuspen-release.aar "dist/focuspen-${VERSION}.aar"
+          cp focuspen/build/libs/focuspen-sources.jar "dist/focuspen-${VERSION}-sources.jar"
+          ( cd dist && sha256sum ./* > SHA256SUMS.txt )
+          ls -la dist
+
+      - name: Create GitHub Release with the AAR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          notes="$(mktemp)"
+          {
+            echo "Maven coordinates: \`io.github.milcloline:focuspen:${VERSION}\` (GitHub Packages)"
+            echo
+            echo "Artifacts: \`focuspen-${VERSION}.aar\` / \`focuspen-${VERSION}-sources.jar\` (checksums in SHA256SUMS.txt)"
+            echo
+            # CHANGELOG.md から該当バージョンの節をリリースノートに転記する
+            awk -v pat="## ${VERSION}" 'index($0, pat) == 1 {flag = 1; next} /^## /{flag = 0} flag' CHANGELOG.md
+          } > "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 再実行（部分失敗からのリトライ）では上書きアップロード
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "FocusPen SDK ${VERSION}" \
+              --notes-file "$notes"
+          fi

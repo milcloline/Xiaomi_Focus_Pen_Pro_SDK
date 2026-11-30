@@ -382,7 +382,8 @@ class FocusPenSdk(
     /** ホストが [disconnect] で明示切断したか（BT 復帰時の自動再接続を止めるためのフラグ） */
     @Volatile private var userDisconnected = false
     private var lastAddress: String? = null
-    private var initWasRun = false
+    /** init スレッドで更新され、onReady（GATT スレッド）から参照されるため @Volatile */
+    @Volatile private var initWasRun = false
     private var btReceiverRegistered = false
     private var penVersionHex: String? = null   // init cmd#3 の ACK（バージョン照会）から取得
 
@@ -795,7 +796,12 @@ class FocusPenSdk(
     /** GATT 接続確立（notify 購読完了）を待つ。既に接続済みなら即 true */
     suspend fun awaitConnected(timeoutMs: Long = 15_000): Boolean {
         if (link.isReady) return true
-        return awaitT(timeoutMs, false, { waitConnected.add(it) }, { waitConnected.remove(it) })
+        // 先に登録してから isReady を再確認する（登録と確認の間に READY になっても
+        // resumeAll で即完了する。逆順だと READY を取りこぼしてタイムアウトまで待つ）
+        return awaitT(timeoutMs, false, { cont ->
+            waitConnected.add(cont)
+            if (link.isReady) resumeAll(waitConnected, true)
+        }, { waitConnected.remove(it) })
     }
 
     /** init シーケンスの完了 (ok, total) を待つ（タイムアウトは null） */

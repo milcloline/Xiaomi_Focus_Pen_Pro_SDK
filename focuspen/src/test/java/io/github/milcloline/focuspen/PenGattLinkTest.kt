@@ -318,6 +318,16 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `ack queue overflow drops the oldest and keeps the newest ack`() {
+        ready()
+        // ACK 形式（0x80 立ち）のフレームでキュー（容量 32）を溢れさせる
+        repeat(40) { fake.notification(PenUuids.CHR_FE12, 0x80, 0x00) }
+        // 最後に来た本命の ACK（0x52 → D2）は取りこぼされない
+        fake.notification(PenUuids.CHR_FE12, 0xD2, 0x01)
+        assertTrue(link.awaitAck(0x52, 500))
+    }
+
+    @Test
     fun `battery notification is forwarded as a percentage`() {
         ready()
         fake.notification(PenUuids.CHR_BAT, 87)

@@ -23,11 +23,13 @@ import java.util.UUID
  */
 internal class AndroidGattTransport(private val context: Context) : GattTransport {
 
-    private var gatt: BluetoothGatt? = null
-    private var callback: GattTransport.Callback? = null
-    private var command: BluetoothGattCharacteristic? = null
-    private var events: BluetoothGattCharacteristic? = null
-    private var battery: BluetoothGattCharacteristic? = null
+    // connectGatt のコールバック（binder スレッド）と呼び出し側スレッドの
+    // 両方から触られるため @Volatile
+    @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var callback: GattTransport.Callback? = null
+    @Volatile private var command: BluetoothGattCharacteristic? = null
+    @Volatile private var events: BluetoothGattCharacteristic? = null
+    @Volatile private var battery: BluetoothGattCharacteristic? = null
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun connect(address: String, callback: GattTransport.Callback): Boolean {

@@ -50,8 +50,11 @@ internal class PenGattLink(
     val isReady: Boolean get() = state == State.READY
 
     private val ackQueue = ArrayBlockingQueue<ByteArray>(32)
-    private var subscribeQueue: List<UUID> = emptyList()
-    private var subscribeIdx = 0
+
+    // GATT スレッド（onServicesDiscovered / onDescriptorWrite）と
+    // disconnect() の呼び出しスレッドの両方から触られるため @Volatile
+    @Volatile private var subscribeQueue: List<UUID> = emptyList()
+    @Volatile private var subscribeIdx = 0
 
     /**
      * 直前に書いたコマンドの期待 ACK 先頭バイト（「コマンド先頭 | 0x80」）と、
@@ -272,7 +275,11 @@ internal class PenGattLink(
             return
         }
         if (uuid != PenUuids.CHR_FE12) return
-        if ((value[0].toInt() and 0x80) != 0) ackQueue.offer(value) // ACK 形式
+        if ((value[0].toInt() and 0x80) != 0) {
+            // 満杯のときは最古を捨てて新しい ACK を優先する（awaitAck が最新の応答を
+            // 取りこぼさないようにする。ACK は 1 コマンド 1 フレームなので古い分は不要）
+            while (!ackQueue.offer(value)) ackQueue.poll()
+        }
         delegate.onFrame(value, isAwaitedAck(value))
     }
 

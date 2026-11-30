@@ -45,6 +45,11 @@
   `startForeground` and stops itself on a `SecurityException` (Android 14 requires the
   runtime permission to be granted for the `connectedDevice` type); documented in
   README / SDK_SPEC §10-2.
+- Thread visibility: `initWasRun`, the GATT subscription queue/index and the
+  `AndroidGattTransport` fields are now `@Volatile` (written/read across the GATT binder
+  thread and the caller thread). A full ACK queue now drops the oldest frame instead of
+  losing the newest one, and `awaitConnected()` re-checks `isReady` after registering its
+  waiter so a concurrent READY cannot be missed until timeout.
 
 ## 1.1.0
 

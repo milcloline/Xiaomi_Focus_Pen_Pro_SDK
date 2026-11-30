@@ -27,11 +27,14 @@ jobs:
           java-version: "17"
 
       # NOTE: android-actions/setup-android は使わない（廃止済みの `sdkmanager tools`
-      # を内部で叩いて落ちる。ubuntu-latest ランナーには ANDROID_HOME が最初から入っており不要）
+      # を内部で叩いて落ちる）。ランナーには ANDROID_HOME が入っているが sdkmanager は
+      # PATH 外なので cmdline-tools/latest の絶対パスで呼ぶ
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - uses: gradle/actions/setup-gradle@v4
 

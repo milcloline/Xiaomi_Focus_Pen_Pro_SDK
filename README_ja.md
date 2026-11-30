@@ -145,16 +145,20 @@ dependencies {
 **B. ローカル Maven / AAR として使う**
 
 ```bash
-./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.0.0
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.1.0
 ```
 
 ```groovy
 repositories { mavenLocal() }
-dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
+dependencies { implementation 'io.github.milcloline:focuspen:1.1.0' }
 ```
 
 `focuspen/build/outputs/aar/focuspen-release.aar` を `libs/` に置き
 `implementation files('libs/focuspen-release.aar')` としても使えます。
+
+タグ（`v*`）を push すると `.github/workflows/release.yml` がタグ名をバージョンとして
+GitHub Packages へ公開します。POM には name / license / SCM を設定し、GPG 署名は
+`-PsigningKey` / `-PsigningPassword` を渡したときだけ行います。
 
 ライブラリの Manifest が `BLUETOOTH` / `BLUETOOTH_ADMIN` / `BLUETOOTH_CONNECT` と
 `com.xiaomi.touchservice` の `<queries>` をアプリへマージするため、Manifest の追記は不要です。
@@ -204,9 +208,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./scripts/check-sdk-sync.sh        # FocusPenProSDK/ と app/ 側コピーの一致検査
 ./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル・判定・GATT 状態遷移/ACK）
 ./gradlew :app:assembleRelease     # R8（minifyEnabled）ビルド。:focuspen の consumer rules を適用
+./gradlew :focuspen:lintDebug :focuspen:apiCheck :sample:assembleDebug   # lint / API ダンプ / サンプル
 ```
 
-`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認・minify 有効の release ビルドを実行します。
+`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認・minify 有効の release ビルド・lint・`apiCheck`・サンプルアプリのビルドを実行します。
 
 release ビルドが consumer rules の R8 検証です。`app/build/outputs/mapping/release/mapping.txt` で
 `FocusPenSdk` と `IPencilEngineCallback$Stub` が改名されていないこと、縮小後の dex に
@@ -317,7 +322,14 @@ class MyActivity : Activity() {
 | `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
 | `sendRawCommand(bytes: ByteArray): Boolean` | 任意の fe11 コマンド送信（未接続・準備未完了なら false） |
 | `missingPermissions(forScan: Boolean = false)` | 欠けている実行時権限（スキャン経路を使う場合のみ `forScan = true`） |
-| `close()` | レシーバ / ContentObserver / 書き込みスレッド / engine を解放（`onDestroy` から呼ぶ） |
+| `close()` | レシーバ / ContentObserver / 書き込みスレッド / engine を解放（`onDestroy` から呼ぶ）。`AutoCloseable` 実装 |
+| `connectionState: StateFlow<ConnectionState>` | GATT 状態（`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`） |
+| `events: SharedFlow<PenEvent>` | コールバックと同じ内容の型付きイベント（購読者なしでも可） |
+| `logLevel` | `NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG`（既定 `WARN`） |
+| `dedupeSqueeze` / `squeezeDedupeWindowMs` | 1 回の押し込みが BLE と KeyEvent の両方に届く場合の二重配信を抑止（既定 off） |
+
+`ListenerAdapter` は Java 向けの空実装です。init は ACK が無いコマンドを 1 回だけ再送します
+（成功経路の挙動は変わりません）。
 
 ### ジェスチャ
 
@@ -363,7 +375,7 @@ class MyActivity : Activity() {
 ```
 .
 ├── focuspen/                           ← SDK ライブラリモジュール（AAR）
-│   ├── build.gradle                    ← namespace / publishing（io.github.milcloline:focuspen:1.0.0）
+│   ├── build.gradle                    ← namespace / publishing（io.github.milcloline:focuspen:1.1.0）
 │   ├── consumer-rules.pro              ← 利用側アプリに適用される R8 ルール
 │   └── src/
 │       ├── main/
@@ -380,8 +392,11 @@ class MyActivity : Activity() {
 │   ├── FocusPenService.kt              ← フォアグラウンドサービス雛形
 │   ├── AndroidManifest.example.xml
 │   └── SDK_SPEC.md
+├── sample/                             ← Shizuku なしの最小サンプルアプリ
 ├── app/                                ← 検証用デバッグアプリ
 │   └── src/main/…
+├── focuspen/api/focuspen.api           ← 公開 API ダンプ（apiCheck）
+├── CHANGELOG.md
 ├── scripts/check-sdk-sync.sh
 ├── .github/workflows/ci.yml
 ├── README.md / README_ja.md

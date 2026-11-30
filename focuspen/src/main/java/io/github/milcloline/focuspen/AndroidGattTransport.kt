@@ -9,7 +9,10 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import androidx.annotation.RequiresPermission
 import java.util.UUID
 
 /**
@@ -26,6 +29,7 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
     private var events: BluetoothGattCharacteristic? = null
     private var battery: BluetoothGattCharacteristic? = null
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun connect(address: String, callback: GattTransport.Callback): Boolean {
         this.callback = callback
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -35,19 +39,23 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
         return true
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun requestMtu(mtu: Int) {
         gatt?.requestMtu(mtu)
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun discoverServices() {
         gatt?.discoverServices()
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun setNotification(uuid: UUID, enable: Boolean): Boolean {
         val ch = characteristic(uuid) ?: return false
         return gatt?.setCharacteristicNotification(ch, enable) ?: false
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun writeDescriptor(uuid: UUID, enable: Boolean): Boolean {
         val ch = characteristic(uuid) ?: return false
         val descriptor = ch.getDescriptor(PenUuids.CCCD) ?: return false
@@ -59,6 +67,7 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
         return gatt?.writeDescriptor(descriptor) ?: false
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun writeCharacteristic(uuid: UUID, value: ByteArray): Boolean {
         val g = gatt ?: return false
         val ch = characteristic(uuid) ?: return false
@@ -67,10 +76,13 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
         return g.writeCharacteristic(ch)
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun disconnect() = closeGatt()
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun close() = closeGatt()
 
+    @SuppressLint("MissingPermission")   // 呼び出し元の connect()/close() が権限を要求済み
     private fun closeGatt() {
         val g = gatt ?: return
         try { g.disconnect() } catch (_: Exception) {}
@@ -92,6 +104,7 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
 
     private val gattCallback = object : BluetoothGattCallback() {
 
+        @SuppressLint("MissingPermission")   // GATT 接続確立後の close は接続権限の範囲内
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {

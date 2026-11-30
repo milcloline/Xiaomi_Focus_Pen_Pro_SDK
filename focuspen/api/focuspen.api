@@ -1,0 +1,303 @@
+public final class io/github/milcloline/focuspen/ConnectionState : java/lang/Enum {
+	public static final field CONNECTING Lio/github/milcloline/focuspen/ConnectionState;
+	public static final field DISCONNECTED Lio/github/milcloline/focuspen/ConnectionState;
+	public static final field DISCOVERING Lio/github/milcloline/focuspen/ConnectionState;
+	public static final field READY Lio/github/milcloline/focuspen/ConnectionState;
+	public static final field SUBSCRIBING Lio/github/milcloline/focuspen/ConnectionState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/milcloline/focuspen/ConnectionState;
+	public static fun values ()[Lio/github/milcloline/focuspen/ConnectionState;
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/milcloline/focuspen/FocusPenSdk$Companion;
+	public static final field FEATURE_COLORPICK I
+	public static final field FEATURE_POSTURE I
+	public static final field FEATURE_TOUCHFILM I
+	public static final field HAPTIC_CLICK B
+	public static final field HAPTIC_MEDIUM B
+	public static final field TXN_REGISTER I
+	public static final field TXN_REGISTER_PKG I
+	public static final field TXN_TRIGGER I
+	public static final field TXN_UNREGISTER I
+	public fun <init> (Landroid/content/Context;Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public final fun awaitConnected (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitConnected$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitEngineBound (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitEngineBound$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitEngineEvent (Ljava/lang/Integer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitEngineEvent$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/lang/Integer;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitGesture (Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitGesture$default (Lio/github/milcloline/focuspen/FocusPenSdk;Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitInit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitInit$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitSqueeze (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitSqueeze$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun bindEngine ()V
+	public final fun canWriteStylusSettings ()Z
+	public fun close ()V
+	public final fun connect (Ljava/lang/String;)V
+	public final fun connectAuto ()V
+	public final fun connectAuto (Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun connectAuto$default (Lio/github/milcloline/focuspen/FocusPenSdk;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun connectPen (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectPen$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun disconnect ()V
+	public final fun enableImuStream (Z)Z
+	public final fun engineRegister (Landroid/os/IBinder;Ljava/lang/String;)Z
+	public final fun engineSetFeature (IZ)Ljava/lang/Integer;
+	public final fun engineUnbind ()V
+	public final fun engineUnregister ()Z
+	public final fun engineVersion ()Ljava/lang/String;
+	public final fun forgetPen ()V
+	public final fun gestureAssignments ()Lkotlin/Pair;
+	public final fun getAutoRecovery ()Z
+	public final fun getConnectionState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getDedupeSqueeze ()Z
+	public final fun getEmitRawFrames ()Z
+	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+	public final fun getLogLevel ()Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public final fun getSTYLUS_DEFAULTS ()Ljava/util/Map;
+	public final fun getSqueezeDedupeWindowMs ()J
+	public final fun isBleConnected ()Z
+	public final fun missingPermissions ()Ljava/util/List;
+	public final fun missingPermissions (Z)Ljava/util/List;
+	public static synthetic fun missingPermissions$default (Lio/github/milcloline/focuspen/FocusPenSdk;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun observeStylusSettings (Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun observeStylusSettings$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/util/List;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun onKeyEvent (Landroid/view/KeyEvent;)Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public final fun openWriteSettingsScreen (Landroid/app/Activity;)V
+	public final fun penVersion ()Ljava/lang/String;
+	public final fun resolvePen (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resolvePen$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun resolvePenAddress (Lkotlin/jvm/functions/Function2;)V
+	public final fun restoreStylusDefaults ()Z
+	public final fun runInit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun runInit$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun runInitSequence ()V
+	public final fun runInitSequence (Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun runInitSequence$default (Lio/github/milcloline/focuspen/FocusPenSdk;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun sendRawCommand ([B)Z
+	public final fun setAutoRecovery (Z)V
+	public final fun setDedupeSqueeze (Z)V
+	public final fun setEmitRawFrames (Z)V
+	public final fun setLogLevel (Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;)V
+	public final fun setSqueezeDedupeWindowMs (J)V
+	public final fun setStylusSetting (Ljava/lang/String;IZ)Z
+	public static synthetic fun setStylusSetting$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/lang/String;IZILjava/lang/Object;)Z
+	public final fun startUp (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun startUp$default (Lio/github/milcloline/focuspen/FocusPenSdk;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun stylusSetting (Ljava/lang/String;)I
+	public final fun stylusSetting (Ljava/lang/String;I)I
+	public static synthetic fun stylusSetting$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/lang/String;IILjava/lang/Object;)I
+	public final fun stylusSettingString (Ljava/lang/String;)Ljava/lang/String;
+	public final fun stylusSettingString (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun stylusSettingString$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun unobserveStylusSettings ()V
+	public final fun vibrate ()Z
+	public final fun vibrate (B)Z
+	public static synthetic fun vibrate$default (Lio/github/milcloline/focuspen/FocusPenSdk;BILjava/lang/Object;)Z
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$Companion {
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$Gesture : java/lang/Enum {
+	public static final field Companion Lio/github/milcloline/focuspen/FocusPenSdk$Gesture$Companion;
+	public static final field DOUBLE_TAP Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public static final field SQUEEZE Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public static final field SWIPE_DOWN Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public static final field SWIPE_UP Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public final fun getAndroidKeycode ()I
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getHidUsage ()I
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getLinuxScan ()I
+	public static fun valueOf (Ljava/lang/String;)Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public static fun values ()[Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$Gesture$Companion {
+	public final fun fromKeyCode (I)Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public final fun fromScanCode (I)Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+}
+
+public abstract interface class io/github/milcloline/focuspen/FocusPenSdk$Listener {
+	public abstract fun onBattery (I)V
+	public abstract fun onEngineBound ()V
+	public abstract fun onEngineDisconnected ()V
+	public abstract fun onEngineEvent (III)V
+	public abstract fun onGestureEvent (I[B)V
+	public abstract fun onHoverProximity ()V
+	public abstract fun onImuFrame ([S[B)V
+	public abstract fun onInitComplete (II)V
+	public abstract fun onPenConnected ()V
+	public abstract fun onPenDisconnected ()V
+	public abstract fun onPenError (ILjava/lang/String;)V
+	public abstract fun onRawFe12Frame ([B)V
+	public abstract fun onSqueeze (Z)V
+	public abstract fun onUnknownFrame ([B)V
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$Listener$DefaultImpls {
+	public static fun onBattery (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;I)V
+	public static fun onEngineBound (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public static fun onEngineDisconnected (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public static fun onEngineEvent (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;III)V
+	public static fun onGestureEvent (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;I[B)V
+	public static fun onHoverProximity (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public static fun onImuFrame (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;[S[B)V
+	public static fun onInitComplete (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;II)V
+	public static fun onPenConnected (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public static fun onPenDisconnected (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;)V
+	public static fun onPenError (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;ILjava/lang/String;)V
+	public static fun onRawFe12Frame (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;[B)V
+	public static fun onSqueeze (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;Z)V
+	public static fun onUnknownFrame (Lio/github/milcloline/focuspen/FocusPenSdk$Listener;[B)V
+}
+
+public abstract class io/github/milcloline/focuspen/FocusPenSdk$ListenerAdapter : io/github/milcloline/focuspen/FocusPenSdk$Listener {
+	public fun <init> ()V
+	public fun onBattery (I)V
+	public fun onEngineBound ()V
+	public fun onEngineDisconnected ()V
+	public fun onEngineEvent (III)V
+	public fun onGestureEvent (I[B)V
+	public fun onHoverProximity ()V
+	public fun onImuFrame ([S[B)V
+	public fun onInitComplete (II)V
+	public fun onPenConnected ()V
+	public fun onPenDisconnected ()V
+	public fun onPenError (ILjava/lang/String;)V
+	public fun onRawFe12Frame ([B)V
+	public fun onSqueeze (Z)V
+	public fun onUnknownFrame ([B)V
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$LogLevel : java/lang/Enum {
+	public static final field DEBUG Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static final field ERROR Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static final field INFO Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static final field NONE Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static final field WARN Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+	public static fun values ()[Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$StylusFunc {
+	public static final field BRUSH_ERASER_TOGGLE I
+	public static final field BRUSH_SETTINGS I
+	public static final field COLOR_WHEEL I
+	public static final field INSTANCE Lio/github/milcloline/focuspen/FocusPenSdk$StylusFunc;
+	public static final field NONE I
+	public static final field PREV_BRUSH I
+	public static final field SHORTCUT_PANEL I
+}
+
+public final class io/github/milcloline/focuspen/FocusPenSdk$StylusKey {
+	public static final field BRUSH_PREVIEW Ljava/lang/String;
+	public static final field DOUBLE_CLICK Ljava/lang/String;
+	public static final field ENGINE_VERSION Ljava/lang/String;
+	public static final field HALL_STATUS Ljava/lang/String;
+	public static final field HANDWRITING_ENABLE Ljava/lang/String;
+	public static final field HOVER_ENABLE Ljava/lang/String;
+	public static final field INSTANCE Lio/github/milcloline/focuspen/FocusPenSdk$StylusKey;
+	public static final field PINCH Ljava/lang/String;
+	public static final field QUICK_NOTE_SCREEN_OFF Ljava/lang/String;
+	public final fun getDEFAULT_WATCHED ()Ljava/util/List;
+}
+
+public abstract class io/github/milcloline/focuspen/PenEvent {
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$Battery : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lio/github/milcloline/focuspen/PenEvent$Battery;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$Battery;IILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$Battery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLevelPercent ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$Connected : io/github/milcloline/focuspen/PenEvent {
+	public static final field INSTANCE Lio/github/milcloline/focuspen/PenEvent$Connected;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$Disconnected : io/github/milcloline/focuspen/PenEvent {
+	public static final field INSTANCE Lio/github/milcloline/focuspen/PenEvent$Disconnected;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$EngineBound : io/github/milcloline/focuspen/PenEvent {
+	public static final field INSTANCE Lio/github/milcloline/focuspen/PenEvent$EngineBound;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$EngineEvent : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lio/github/milcloline/focuspen/PenEvent$EngineEvent;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$EngineEvent;IIIILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$EngineEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getA ()I
+	public final fun getB ()I
+	public final fun getType ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$Error : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (ILjava/lang/String;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (ILjava/lang/String;)Lio/github/milcloline/focuspen/PenEvent$Error;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$Error;ILjava/lang/String;ILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$Error;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$GestureReceived : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;)V
+	public final fun component1 ()Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public final fun copy (Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;)Lio/github/milcloline/focuspen/PenEvent$GestureReceived;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$GestureReceived;Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;ILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$GestureReceived;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGesture ()Lio/github/milcloline/focuspen/FocusPenSdk$Gesture;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$HoverProximity : io/github/milcloline/focuspen/PenEvent {
+	public static final field INSTANCE Lio/github/milcloline/focuspen/PenEvent$HoverProximity;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$InitComplete : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lio/github/milcloline/focuspen/PenEvent$InitComplete;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$InitComplete;IIILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$InitComplete;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOkCount ()I
+	public final fun getTotal ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/PenEvent$Squeeze : io/github/milcloline/focuspen/PenEvent {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lio/github/milcloline/focuspen/PenEvent$Squeeze;
+	public static synthetic fun copy$default (Lio/github/milcloline/focuspen/PenEvent$Squeeze;ZILjava/lang/Object;)Lio/github/milcloline/focuspen/PenEvent$Squeeze;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDown ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

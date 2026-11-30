@@ -150,16 +150,20 @@ dependencies {
 **Option B — local Maven or a raw AAR**
 
 ```bash
-./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.0.0
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.1.0
 ```
 
 ```groovy
 repositories { mavenLocal() }
-dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
+dependencies { implementation 'io.github.milcloline:focuspen:1.1.0' }
 ```
 
 Or copy `focuspen/build/outputs/aar/focuspen-release.aar` into `libs/` and use
 `implementation files('libs/focuspen-release.aar')`.
+
+Tagged releases (`v*`) publish to GitHub Packages through `.github/workflows/release.yml`
+with the version taken from the tag. The POM carries name/license/SCM metadata, and GPG
+signing only runs when `-PsigningKey`/`-PsigningPassword` are supplied.
 
 The library manifest merges `BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT` and the
 `<queries>` entry for `com.xiaomi.touchservice` into your app, so no manifest edit is needed.
@@ -209,9 +213,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./scripts/check-sdk-sync.sh        # verify FocusPenProSDK/ matches the copies under app/
 ./gradlew testDebugUnitTest        # JVM unit tests (protocol, decisions, GATT state machine/ACKs)
 ./gradlew :app:assembleRelease     # R8 (minifyEnabled) build; applies the :focuspen consumer rules
+./gradlew :focuspen:lintDebug :focuspen:apiCheck :sample:assembleDebug   # lint / API dump / sample
 ```
 
-`.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug`, the AAR build/publish check and the minified release build on every push / pull request.
+`.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug`, the AAR build/publish check, the minified release build, lint, `apiCheck` and the sample app build on every push / pull request.
 
 The release build is the R8 check for the AAR: `app/build/outputs/mapping/release/mapping.txt`
 must list `FocusPenSdk` and `IPencilEngineCallback$Stub` without renaming, and the minified dex
@@ -324,7 +329,14 @@ A minimal runnable example ships as
 | `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | Haptics (`HAPTIC_CLICK` / `HAPTIC_MEDIUM`) |
 | `sendRawCommand(bytes: ByteArray): Boolean` | Raw fe11 write (returns false when not connected/ready) |
 | `missingPermissions(forScan: Boolean = false)` | Missing runtime permissions (`forScan = true` only if you use the BLE-scan fallback) |
-| `close()` | Release the receiver / content observer / write thread / engine (call from `onDestroy`) |
+| `close()` | Release the receiver / content observer / write thread / engine (call from `onDestroy`); implements `AutoCloseable` |
+| `connectionState: StateFlow<ConnectionState>` | GATT state (`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`) |
+| `events: SharedFlow<PenEvent>` | Typed stream of the same events as the callbacks (no subscriber is required) |
+| `logLevel` | `NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG` (default `WARN`) |
+| `dedupeSqueeze` / `squeezeDedupeWindowMs` | Suppress the BLE/KeyEvent double delivery of one squeeze (default off) |
+
+`ListenerAdapter` is an empty implementation of `Listener` for Java callers. `init` retries a
+command once when its ACK is missing (the successful path is unchanged).
 
 ### Gestures
 
@@ -371,7 +383,7 @@ plus the Android-independent `PenGattLink` and its `GattTransport` boundary.
 ```
 .
 ├── focuspen/                           ← SDK library module (AAR)
-│   ├── build.gradle                    ← namespace + publishing (io.github.milcloline:focuspen:1.0.0)
+│   ├── build.gradle                    ← namespace + publishing (io.github.milcloline:focuspen:1.1.0)
 │   ├── consumer-rules.pro              ← R8 rules applied to host apps
 │   └── src/
 │       ├── main/
@@ -388,10 +400,14 @@ plus the Android-independent `PenGattLink` and its `GattTransport` boundary.
 │   ├── FocusPenService.kt              ← foreground-service template
 │   ├── AndroidManifest.example.xml
 │   └── SDK_SPEC.md
+├── sample/                             ← minimal Shizuku-free sample app
 ├── app/                                ← verification / debug app
 │   └── src/main/…
+├── focuspen/api/focuspen.api           ← public API dump (apiCheck)
+├── CHANGELOG.md
 ├── scripts/check-sdk-sync.sh
-├── .github/workflows/ci.yml
+├── .github/workflows/ci.yml            ← build / test / lint / R8 / sample
+├── .github/workflows/release.yml       ← tag-triggered GitHub Packages release
 ├── README.md / README_ja.md
 ├── LICENSE
 └── gradlew …

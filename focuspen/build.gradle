@@ -2,7 +2,13 @@ plugins {
     id 'com.android.library'
     id 'org.jetbrains.kotlin.android'
     id 'maven-publish'
+    id 'signing'
+    id 'org.jetbrains.dokka'
+    id 'org.jetbrains.kotlinx.binary-compatibility-validator'
 }
+
+// `-PfocuspenVersion=x.y.z` で上書きできる（リリースタグからの公開用）
+def sdkVersion = project.findProperty('focuspenVersion') ?: '1.1.0'
 
 android {
     namespace 'io.github.milcloline.focuspen'
@@ -38,11 +44,38 @@ android {
 }
 
 dependencies {
-    // FocusPenSdk の suspend 関数が suspendCancellableCoroutine を使うため。
-    // 呼び出し側で launch / runBlocking する場合は kotlinx-coroutines を追加する
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
+    // 公開 API が StateFlow / SharedFlow を返すため api（POM の compile スコープ）
+    api 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
+
+    // @RequiresPermission を公開メソッドに付けるため（AAR には含めない）
+    compileOnly 'androidx.annotation:annotation:1.7.1'
 
     testImplementation 'junit:junit:4.13.2'
+}
+
+// AIDL は com.xiaomi.touchservice 側のプロトコルなので API ダンプ対象外
+apiValidation {
+    ignoredPackages.add('com.xiaomi.touchservice')
+}
+
+dokkaHtml {
+    moduleName.set('focuspen')
+}
+
+publishing {
+    repositories {
+        // タグからのリリース時のみ（GITHUB_ACTOR / GITHUB_TOKEN がある場合）GitHub Packages へ
+        if (System.getenv('GITHUB_ACTOR') && System.getenv('GITHUB_TOKEN')) {
+            maven {
+                name = 'GitHubPackages'
+                url = uri('https://maven.pkg.github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK')
+                credentials {
+                    username = System.getenv('GITHUB_ACTOR')
+                    password = System.getenv('GITHUB_TOKEN')
+                }
+            }
+        }
+    }
 }
 
 afterEvaluate {
@@ -52,8 +85,40 @@ afterEvaluate {
                 from components.release
                 groupId = 'io.github.milcloline'
                 artifactId = 'focuspen'
-                version = '1.0.0'
+                version = sdkVersion
+
+                pom {
+                    name = 'FocusPen SDK'
+                    description = 'Kotlin SDK for the Xiaomi Focus Pen Pro: BLE control, gestures and PencilEngine.'
+                    url = 'https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK'
+                    licenses {
+                        license {
+                            name = 'MIT License'
+                            url = 'https://opensource.org/licenses/MIT'
+                        }
+                    }
+                    developers {
+                        developer {
+                            id = 'milcloline'
+                            name = 'milcloline'
+                        }
+                    }
+                    scm {
+                        url = 'https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK'
+                        connection = 'scm:git:https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK.git'
+                    }
+                }
             }
+        }
+    }
+
+    // 署名鍵があるときだけ署名する（ローカルや CI の通常ビルドでは不要）
+    def signingKey = project.findProperty('signingKey')
+    def signingPassword = project.findProperty('signingPassword')
+    if (signingKey?.toString()?.trim() && signingPassword?.toString()?.trim()) {
+        signing {
+            useInMemoryPgpKeys(signingKey.toString(), signingPassword.toString())
+            sign publishing.publications.release
         }
     }
 }

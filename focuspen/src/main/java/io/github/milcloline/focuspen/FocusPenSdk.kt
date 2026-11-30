@@ -19,6 +19,7 @@ import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.Manifest
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -992,6 +993,7 @@ class FocusPenSdk(
     private var scanScanner: android.bluetooth.le.BluetoothLeScanner? = null
 
     /** BLE スキャン。timeoutMs 内に見つからなければ null で返す */
+    @SuppressLint("MissingPermission")   // 実行時に BLUETOOTH_SCAN / 位置情報を確認してから開始する
     private fun startPenScan(adapter: android.bluetooth.BluetoothAdapter, timeoutMs: Long, onDone: (BluetoothDevice?) -> Unit) {
         // 前のスキャンが残ったまま新しいスキャンを始めると stopScan できず電池を食う
         cancelPenScan()
@@ -1048,6 +1050,7 @@ class FocusPenSdk(
     }
 
     /** 進行中のスキャンを止める（多重起動・タイムアウト後の遅延通知対策） */
+    @SuppressLint("MissingPermission")   // startPenScan が開始したスキャンの停止のみ
     private fun cancelPenScan() {
         val cb = scanCb
         val scanner = scanScanner

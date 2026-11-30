@@ -16,6 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: gradle/actions/wrapper-validation@v4
+
       - name: Check SDK copies are in sync
         run: ./scripts/check-sdk-sync.sh
 
@@ -44,6 +46,15 @@ jobs:
 
       - name: Assemble minified release APK (R8 + consumer rules)
         run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+
+      - name: Lint the library
+        run: ./gradlew :focuspen:lintDebug --no-daemon --console=plain
+
+      - name: Check the public API dump
+        run: ./gradlew :focuspen:apiCheck --no-daemon --console=plain
+
+      - name: Assemble the sample app
+        run: ./gradlew :sample:assembleDebug --no-daemon --console=plain
 
       - name: Upload test report
         if: failure()

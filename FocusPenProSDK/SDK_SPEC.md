@@ -79,8 +79,9 @@ dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
 `focuspen/build/outputs/aar/focuspen-release.aar` を `libs/` に置いて
 `implementation files('libs/focuspen-release.aar')` としてもよい。
 
-- SDK は `kotlinx-coroutines-android` を implementation 依存に持つ（POM では runtime スコープ）。
-  呼び出し側で `launch` / `runBlocking` する場合はホスト側にも同依存を追加する
+- SDK は `kotlinx-coroutines-android` を **api** 依存に持つ（POM では compile スコープ。
+  `StateFlow` / `SharedFlow` が公開 API に含まれるため）。ホストは依存を自動的に引き継ぎ、
+  `launch` / `runBlocking` で Coroutine API を呼べる
 - リリースビルド用の R8/ProGuard ルール（`consumer-rules.pro`）は AAR に同梱され、
   利用側アプリのビルドに自動適用される
 
@@ -445,7 +446,7 @@ Mi Canvas 側は `stylus_double_click_status` を **ContentObserver で監視**�
 | **スワイプ下** | `DE→D0` | `0x5B` | `KEY_KP3` (81) | `KEYCODE_BUTTON_10` |
 
 > ⚠️ 旧資料では `0x58`=押し込み / `0x6E`=ダブルタップとされていたが**実機では逆**。
-> アプリ側判定は **スキャンコード（`KeyEvent.getScanCode()`・非公開 API につきリフレクション）**
+> アプリ側判定は **スキャンコード（`KeyEvent.getScanCode()`・公開 API）**
 > を使う。`KEYCODE_BUTTON_*` への変換はベンダー KL 依存のため信頼しない。
 
 ### 6-3. 受信条件（TouchFilm スイッチの挙動・実測）
@@ -510,8 +511,8 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `missingPermissions(forScan: Boolean = false): List<String>` | 欠けている実行時権限の一覧（`forScan = true` でスキャン用も含める） |
 | `sendRawCommand(bytes: ByteArray): Boolean` | 任意の fe11 コマンド送信（§4-8。未接続・準備未完了なら false） |
 | `penVersion(): String?` | ファームウェアバージョン（init 後に取得、§4-7） |
-| `autoRecovery: Boolean` | BT OFF→ON の自動再接続＋init 再生（既定 true） |
-| `disconnect()` | 切断＋engineUnbind |
+| `autoRecovery: Boolean` | BT OFF→ON の自動再接続＋init 再生（既定 true）。**明示 `disconnect()` 後は再接続しない** |
+| `disconnect()` | 切断＋engineUnbind（明示切断後の BT 復帰では自動再接続しない。再開は `connect()`） |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` |
@@ -568,7 +569,7 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 
 ### Coroutine API（suspend — 詳細は §10）
 
-★呼び出し側に `kotlinx-coroutines` が必要（`launch` / `runBlocking` で呼ぶため。
+★`kotlinx-coroutines` は SDK の api 依存として付いてくる（`launch` / `runBlocking` で呼ぶ。
 SDK は `suspendCancellableCoroutine` を使用し、タイムアウトは Handler 実装）。
 
 | API | 説明 |
@@ -643,10 +644,10 @@ init done: 20/20 ACKed session=ABCD1234
 
 ### 10-1. Coroutine API（suspend）
 
-`FocusPenSdk.kt` の suspend 関数は Kotlin 標準ライブラリ + `suspendCancellableCoroutine`
-（kotlinx.coroutines）で実装されている。**SDK ファイル自体は 1 ファイルのまま**だが、
-呼び出し側は `launch` / `runBlocking` で実行するために `kotlinx-coroutines` を導入する
-必要がある（通常の Android アプリでは既にある）:
+`FocusPenSdk.kt` の suspend 関数は `suspendCancellableCoroutine`（kotlinx.coroutines）
+で実装されている。`kotlinx-coroutines-android` は SDK の **api** 依存（POM の compile
+スコープ）なので、ホストが追加で依存を宣言する必要はない（通常の Android アプリでは
+`lifecycleScope.launch` 等でそのまま呼べる）:
 
 ```gradle
 implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'  // 以上

@@ -105,7 +105,7 @@ Features are split across three paths:
 | Swipe up | `0x61` | `KEY_KP9` (73) | `KEYCODE_BUTTON_9` |
 | Swipe down | `0x5B` | `KEY_KP3` (81) | `KEYCODE_BUTTON_10` |
 
-Dispatch is decided by the **scan code** (`KeyEvent.getScanCode()`, a hidden API accessed via reflection).
+Dispatch is decided by the **scan code** (`KeyEvent.getScanCode()`, a public framework API).
 The conversion to `KEYCODE_BUTTON_*` depends on the vendor KeyLayoutFile and is not trusted.
 
 ### Limitations (confirmed by measurement)
@@ -219,8 +219,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 `.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug`, the AAR build/publish check, the minified release build, lint, `apiCheck` and the sample app build on every push / pull request.
 
 The release build is the R8 check for the AAR: `app/build/outputs/mapping/release/mapping.txt`
-must list `FocusPenSdk` and `IPencilEngineCallback$Stub` without renaming, and the minified dex
-must still contain the `getScanCode` reflection string.
+must list `FocusPenSdk` and `IPencilEngineCallback$Stub` without renaming.
 
 The GATT state machine, subscription order, write serialisation and ACK correlation live in
 `PenGattLink` and are tested on the JVM: `FakeGattTransport` replays measured GATT callbacks and
@@ -322,7 +321,7 @@ A minimal runnable example ships as
 | API | Description |
 |---|---|
 | `connect(address: String)` | BLE connect (`autoConnect=true`, `TRANSPORT_LE`, requests MTU 517) |
-| `disconnect()` | Disconnect + engineUnbind |
+| `disconnect()` | Disconnect + engineUnbind (no `autoRecovery` reconnection afterwards; call `connect()` to resume) |
 | `isBleConnected(): Boolean` | Connection state |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | Replay the 20-command init (waits for every ACK) |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` (ACK is returned, but IMU data never arrives) |
@@ -377,9 +376,8 @@ set `squeezeSource = SqueezeSource.BLE` (or `BOTH` for the pre-1.1.0 behaviour).
 | `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | Read/observe stylus gesture-assignment settings (**no permission needed**, function-ID table in §5-6) |
 | `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded; set `squeezeSource = SqueezeSource.BLE` (§10-2) |
 
-★Calling the coroutine API requires `kotlinx-coroutines-android` on the caller side
-(`lifecycleScope.launch { … }`); the implementation stays inside `:focuspen` as `FocusPenSdk`
-plus the Android-independent `PenGattLink` and its `GattTransport` boundary.
+★`kotlinx-coroutines-android` is an **api** dependency of the SDK (compile scope in the POM),
+so hosts can call the coroutine API with `lifecycleScope.launch { … }` without adding it.
 
 ---
 

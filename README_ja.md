@@ -100,7 +100,7 @@ Manifest Merger が利用側アプリへ自動でマージします。
 | スワイプ上 | `0x61` | `KEY_KP9` (73) | `KEYCODE_BUTTON_9` |
 | スワイプ下 | `0x5B` | `KEY_KP3` (81) | `KEYCODE_BUTTON_10` |
 
-判定は **スキャンコード（`KeyEvent.getScanCode()`・非公開 API のためリフレクション）** を使います。
+判定は **スキャンコード（`KeyEvent.getScanCode()`・公開 API）** を使います。
 `KEYCODE_BUTTON_*` への変換はベンダー KeyLayoutFile 依存のため信頼しません。
 
 ### 制限事項（実測で確定した「できないこと」）
@@ -214,8 +214,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 `.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認・minify 有効の release ビルド・lint・`apiCheck`・サンプルアプリのビルドを実行します。
 
 release ビルドが consumer rules の R8 検証です。`app/build/outputs/mapping/release/mapping.txt` で
-`FocusPenSdk` と `IPencilEngineCallback$Stub` が改名されていないこと、縮小後の dex に
-`getScanCode` のリフレクション文字列が残っていることを確認します。
+`FocusPenSdk` と `IPencilEngineCallback$Stub` が改名されていないことを確認します。
 
 GATT の状態遷移・購読順・書き込み直列化・ACK 照合は `PenGattLink` にあり、JVM でテストします。
 `FakeGattTransport` が実測の GATT コールバックと fe12 フレーム（`81 02 71 03` のバージョン ACK を含む）を
@@ -315,7 +314,7 @@ class MyActivity : Activity() {
 | API | 説明 |
 |---|---|
 | `connect(address: String)` | BLE 接続（`autoConnect=true`, `TRANSPORT_LE`, MTU 517 要求） |
-| `disconnect()` | 切断＋engineUnbind |
+| `disconnect()` | 切断＋engineUnbind（明示切断後は `autoRecovery` で再接続しない。再開は `connect()`） |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20 コマンドの init 再生（全 ACK 待ち） |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100`（ACK は返るが IMU は届かない） |
@@ -371,8 +370,8 @@ KeyEvent は `bindEngine()`（TouchFilm）とフォーカスが必要です。�
 | `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | スタイラス設定の読取・変更監視（**権限不要**。機能ID対応表は §5-6） |
 | `FocusPenService.kt`（同梱） | 背面でも fe12 系を受信し続ける**フォアグラウンドサービス雛形**（squeeze は `squeezeSource = SqueezeSource.BLE` が必要・§10-2） |
 
-★Coroutine API の利用には呼び出し側に `kotlinx-coroutines-android` が必要
-（`lifecycleScope.launch { … }` で呼ぶため。SDK 本体は `:focuspen` 内の 1 ファイルのまま）。
+★`kotlinx-coroutines-android` は SDK の **api** 依存（POM の compile スコープ）なので、
+ホストが追加で宣言しなくても `lifecycleScope.launch { … }` で Coroutine API を呼べます。
 
 ---
 

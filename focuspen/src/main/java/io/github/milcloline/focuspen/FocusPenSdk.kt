@@ -87,7 +87,12 @@ class FocusPenSdk(
         fun onPenDisconnected() {}
         /** ペンが画面に接近（fe12 `E2`） */
         fun onHoverProximity() {}
-        /** 押し込み（squeeze）の押下/解放（fe12 `53 01 01/00`） */
+        /**
+         * 押し込み（squeeze）の押下/解放（fe12 `53 01 01/00`）。
+         *
+         * ★[squeezeSource] が [SqueezeSource.BLE] / [SqueezeSource.BOTH] のときのみ配信
+         *   される（既定 [SqueezeSource.KEY_EVENT] では配信されない）。
+         */
         fun onSqueeze(down: Boolean) {}
         /** ベンダージェスチャイベント（fe12 `DE`=検知開始, `D0`=スワイプ確定） */
         fun onGestureEvent(code: Int, payload: ByteArray) {}
@@ -272,7 +277,12 @@ class FocusPenSdk(
         get() = PenLog.level
         set(value) { PenLog.level = value }
 
-    /** 押し込みを配信する経路（既定 [SqueezeSource.KEY_EVENT] = BLE の `53` は配信しない） */
+    /**
+     * 押し込みを配信する経路（既定 [SqueezeSource.KEY_EVENT] = BLE の `53` は配信しない）。
+     *
+     * ★Activity なしのバックグラウンド受信（フォアグラウンドサービス等）には
+     *   [SqueezeSource.BLE] か [SqueezeSource.BOTH] が必要。
+     */
     @Volatile var squeezeSource: SqueezeSource = SqueezeSource.KEY_EVENT
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
@@ -704,8 +714,8 @@ class FocusPenSdk(
     }
 
     // ============================================================
-    // Coroutine API（suspend）— SDK 本体は Kotlin 標準ライブラリのみ（追加依存なし）
-    // 呼び出し側は kotlinx-coroutines の launch / runBlocking 等から呼ぶ
+    // Coroutine API（suspend）— kotlinx-coroutines への api 依存（POM の compile スコープ。
+    // StateFlow / SharedFlow が公開 API に含まれるため）。launch / runBlocking で呼ぶ
     // ============================================================
 
     /** 同じ値で全待機者を完了させる（内部用） */
@@ -733,7 +743,7 @@ class FocusPenSdk(
     }
 
     /**
-     * suspend 待ち合わせの共通実装（標準ライブラリのみ）。
+     * suspend 待ち合わせの共通実装（suspendCancellableCoroutine を使用）。
      * [register] が待機者を登録し、[timeoutMs] を過ぎると [timeoutValue] で返る。
      * 完了・キャンセル時は [unregister] で必ず掃除される。
      */

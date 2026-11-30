@@ -10,6 +10,8 @@
 - `KeyEvent#getScanCode()` is a public framework API, so the SDK calls it directly instead
   of looking it up by reflection. No behaviour change on normal devices: unknown scan
   codes are ignored (never mapped through the vendor keyCode).
+- Docs (KDoc / README / SDK_SPEC) aligned with the above changes and the actual `api`
+  dependency on `kotlinx-coroutines-android` (hosts inherit it, no extra declaration).
 
 ### Fixed
 - `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.

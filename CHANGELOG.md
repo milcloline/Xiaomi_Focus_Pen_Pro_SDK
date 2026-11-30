@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.1
+
 ### Changed
 - **Breaking-ish:** `startUp()` now requires **all** init commands to be ACKed
   (measured 20/20 on real hardware) instead of succeeding with a single ACK. Firmware

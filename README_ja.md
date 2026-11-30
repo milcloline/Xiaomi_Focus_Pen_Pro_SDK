@@ -203,9 +203,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```bash
 ./scripts/check-sdk-sync.sh        # FocusPenProSDK/ と app/ 側コピーの一致検査
 ./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル定数・判定ロジック）
+./gradlew :app:assembleRelease     # R8（minifyEnabled）ビルド。:focuspen の consumer rules を適用
 ```
 
-`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認を実行します。
+`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認・minify 有効の release ビルドを実行します。
+
+release ビルドが consumer rules の R8 検証です。`app/build/outputs/mapping/release/mapping.txt` で
+`FocusPenSdk` と `IPencilEngineCallback$Stub` が改名されていないこと、縮小後の dex に
+`getScanCode` のリフレクション文字列が残っていることを確認します。
 
 ### 動作確認
 

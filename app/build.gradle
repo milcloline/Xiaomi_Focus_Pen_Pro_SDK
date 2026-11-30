@@ -18,6 +18,16 @@ android {
         versionName "1.0"
     }
 
+    buildTypes {
+        release {
+            // :focuspen の consumer rules が R8 縮小後も AIDL と KeyEvent リフレクションを
+            // 壊さないことを検証するビルド（署名はしないので assembleRelease で APK を生成）
+            minifyEnabled true
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

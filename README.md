@@ -208,9 +208,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```bash
 ./scripts/check-sdk-sync.sh        # verify FocusPenProSDK/ matches the copies under app/
 ./gradlew testDebugUnitTest        # JVM unit tests (protocol constants and decision logic)
+./gradlew :app:assembleRelease     # R8 (minifyEnabled) build; applies the :focuspen consumer rules
 ```
 
-`.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug` and the AAR build/publish check on every push / pull request.
+`.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug`, the AAR build/publish check and the minified release build on every push / pull request.
+
+The release build is the R8 check for the AAR: `app/build/outputs/mapping/release/mapping.txt`
+must list `FocusPenSdk` and `IPencilEngineCallback$Stub` without renaming, and the minified dex
+must still contain the `getScanCode` reflection string.
 
 ### Smoke check
 

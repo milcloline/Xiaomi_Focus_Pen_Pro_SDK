@@ -1,5 +1,10 @@
 # Applied to the consuming app's build through consumerProguardFiles.
 #
+# Verified by the verification app's R8 build (./gradlew :app:assembleRelease, which sets
+# minifyEnabled true): with these rules mapping.txt keeps the names below, while the same
+# build with this file emptied renamed FocusPenSdk to c.e0 and IPencilEngineCallback$Stub
+# to b.a.
+#
 # 1) PencilEngine AIDL. The Binder descriptor and the generated Stub are part of
 #    the protocol spoken with com.xiaomi.touchservice, so keep them unrenamed.
 -keep class com.xiaomi.touchservice.pencilengine.** { *; }

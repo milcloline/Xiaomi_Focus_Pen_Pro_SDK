@@ -39,7 +39,9 @@ internal interface GattTransport {
         fun onConnected()
         fun onConnectFailed(status: Int)
         fun onDisconnected(status: Int)
-        fun onMtuChanged(mtu: Int)
+
+        /** MTU 交渉の結果。status != 0（失敗）でもリンクはデフォルト MTU で続行する */
+        fun onMtuChanged(mtu: Int, status: Int)
         fun onServicesDiscovered(status: Int, services: PenGattServices)
         fun onDescriptorWrite(uuid: UUID, status: Int)
         fun onCharacteristicChanged(uuid: UUID, value: ByteArray)
@@ -47,7 +49,9 @@ internal interface GattTransport {
 
     /** @return false = Bluetooth アダプタが無い。例外（不正アドレス・権限）は呼び出し側で扱う */
     fun connect(address: String, callback: Callback): Boolean
-    fun requestMtu(mtu: Int)
+
+    /** @return false = 要求が受け付けられなかった（即座に discoverServices へ進めること） */
+    fun requestMtu(mtu: Int): Boolean
     fun discoverServices()
     fun setNotification(uuid: UUID, enable: Boolean): Boolean
 

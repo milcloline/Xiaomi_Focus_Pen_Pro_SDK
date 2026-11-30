@@ -4,6 +4,7 @@ import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -24,6 +25,8 @@ internal class PenGattLink(
     private val delegate: Delegate,
     /** コマンド書き込み後、期待 ACK と一致するフレームを typed イベントに流さない窓（ms） */
     private val ackEventWindowMs: Long = 1_200,
+    /** MTU 応答の待ち上限（超えたら discoverServices へ進む） */
+    private val mtuTimeoutMs: Long = 2_000,
 ) : GattTransport.Callback {
 
     enum class State { IDLE, CONNECTING, DISCOVERING, SUBSCRIBING, READY }
@@ -67,14 +70,20 @@ internal class PenGattLink(
      * 欠落しないようにする（GATT は連続 write を取りこぼすことがある）。
      */
     @Volatile private var writeExec = newWriteExec()
+    @Volatile private var timer = newTimer()
     @Volatile private var closed = false
 
+    /** MTU 応答待ちのタイムアウト（onMtuChanged が来ないリンクでも discover に進める） */
+    @Volatile private var mtuTimeoutFuture: ScheduledFuture<*>? = null
+
     private fun newWriteExec() = Executors.newSingleThreadExecutor { r -> Thread(r, "pen-write") }
+    private fun newTimer() = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "pen-timer") }
 
     /** @return false = Bluetooth アダプタが無い。close() 後の再接続では実行キューも作り直す */
     fun connect(address: String): Boolean {
         closed = false
         if (writeExec.isShutdown) writeExec = newWriteExec()
+        if (timer.isShutdown) timer = newTimer()
         setState(State.CONNECTING)
         val started = transport.connect(address, this)
         if (!started) state = State.IDLE
@@ -92,6 +101,7 @@ internal class PenGattLink(
     fun close() {
         closed = true
         writeExec.shutdownNow()
+        timer.shutdownNow()
         transport.close()
         setState(State.IDLE)
     }
@@ -169,6 +179,22 @@ internal class PenGattLink(
         }
     }
 
+    // ---- MTU 応答待ちタイムアウト ----
+
+    private fun scheduleMtuTimeout() {
+        cancelMtuTimeout()
+        mtuTimeoutFuture = timer.schedule({
+            if (state == State.DISCOVERING) {
+                try { transport.discoverServices() } catch (_: SecurityException) {}
+            }
+        }, mtuTimeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    private fun cancelMtuTimeout() {
+        mtuTimeoutFuture?.cancel(false)
+        mtuTimeoutFuture = null
+    }
+
     private fun setState(next: State) {
         if (state != next) {
             state = next
@@ -182,7 +208,14 @@ internal class PenGattLink(
 
     override fun onConnected() {
         setState(State.DISCOVERING)
-        try { transport.requestMtu(517) } catch (_: SecurityException) {}
+        // MTU はベストエフォート。要求が受け付けられない場合は即 discover へ進む
+        val requested = try { transport.requestMtu(517) } catch (_: SecurityException) { false }
+        if (!requested) {
+            try { transport.discoverServices() } catch (_: SecurityException) {}
+            return
+        }
+        // 応答（onMtuChanged）が来ない端末・リンクでも discover に進めるようタイムアウトを張る
+        scheduleMtuTimeout()
     }
 
     override fun onConnectFailed(status: Int) {
@@ -196,7 +229,9 @@ internal class PenGattLink(
         delegate.onDisconnected()
     }
 
-    override fun onMtuChanged(mtu: Int) {
+    override fun onMtuChanged(mtu: Int, status: Int) {
+        cancelMtuTimeout()
+        // status != 0（MTU 交渉失敗）でもデフォルト MTU で続行する（書き込みは可能）
         setState(State.DISCOVERING)
         try { transport.discoverServices() } catch (_: SecurityException) {}
     }

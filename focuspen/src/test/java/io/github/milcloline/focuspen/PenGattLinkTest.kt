@@ -87,6 +87,27 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `failed mtu request falls through to service discovery immediately`() {
+        fake.mtuResult = false
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+
+        // onMtuChanged を待たずに discoverServices へ進む（MTU はベストエフォート）
+        assertEquals("discover", fake.calls.last())
+    }
+
+    @Test
+    fun `missing mtu response falls through to service discovery after the timeout`() {
+        val shortLink = PenGattLink(fake, Recorder(), mtuTimeoutMs = 100)
+        assertTrue(shortLink.connect(ADDR))
+        fake.connected()
+        assertEquals("mtu:517", fake.calls.last())
+
+        Thread.sleep(400)   // onMtuChanged が来ないままタイムアウト
+        assertEquals("discover", fake.calls.last())
+    }
+
+    @Test
     fun `missing pen service reports an error and never becomes ready`() {
         fake.services = PenGattServices(hasCommand = false, hasEvents = false, hasBattery = false)
         assertTrue(link.connect(ADDR))

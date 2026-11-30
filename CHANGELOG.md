@@ -27,6 +27,10 @@
 - A rejected fe12 CCCD write (`writeDescriptor` returning false, e.g. the descriptor is
   missing) now reports an error and stays in SUBSCRIBING instead of pretending to be
   READY. The battery subscription is still optional and skipped.
+- A failed or unanswered MTU negotiation no longer stalls the link in DISCOVERING:
+  `requestMtu` returning false falls through to `discoverServices` immediately, and a
+  missing `onMtuChanged` response falls through after a 2 s timeout. MTU stays
+  best-effort (writes work at the default MTU).
 
 ## 1.1.0
 

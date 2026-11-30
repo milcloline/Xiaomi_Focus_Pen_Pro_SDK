@@ -40,8 +40,12 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    override fun requestMtu(mtu: Int) {
-        gatt?.requestMtu(mtu)
+    override fun requestMtu(mtu: Int): Boolean {
+        return try {
+            gatt?.requestMtu(mtu) ?: false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
@@ -128,7 +132,7 @@ internal class AndroidGattTransport(private val context: Context) : GattTranspor
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            callback?.onMtuChanged(mtu)
+            callback?.onMtuChanged(mtu, status)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {

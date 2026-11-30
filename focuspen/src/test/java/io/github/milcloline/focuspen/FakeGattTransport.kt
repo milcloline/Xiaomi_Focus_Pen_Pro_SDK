@@ -20,6 +20,8 @@ internal class FakeGattTransport : GattTransport {
     var descriptorAvailable = true
     /** writeDescriptor に false を返す UUID（CCCD 記述子が見つからないケースの再現用） */
     val descriptorRejected = mutableSetOf<UUID>()
+    /** requestMtu の戻り値（false = 要求が受け付けられない端末の再現用） */
+    var mtuResult = true
 
     override fun connect(address: String, callback: GattTransport.Callback): Boolean {
         this.callback = callback
@@ -27,8 +29,9 @@ internal class FakeGattTransport : GattTransport {
         return connectResult
     }
 
-    override fun requestMtu(mtu: Int) {
+    override fun requestMtu(mtu: Int): Boolean {
         calls += "mtu:$mtu"
+        return mtuResult
     }
 
     override fun discoverServices() {
@@ -66,8 +69,8 @@ internal class FakeGattTransport : GattTransport {
         requireNotNull(callback).onConnected()
     }
 
-    fun mtuChanged(mtu: Int = 517) {
-        requireNotNull(callback).onMtuChanged(mtu)
+    fun mtuChanged(mtu: Int = 517, status: Int = 0) {
+        requireNotNull(callback).onMtuChanged(mtu, status)
     }
 
     fun discovered(status: Int = 0) {

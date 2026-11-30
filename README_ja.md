@@ -160,6 +160,12 @@ dependencies { implementation 'io.github.milcloline:focuspen:1.1.0' }
 GitHub Packages へ公開します。POM には name / license / SCM を設定し、GPG 署名は
 `-PsigningKey` / `-PsigningPassword` を渡したときだけ行います。
 
+> **GitHub Packages の注意:** 公開リポジトリでも、GitHub Packages の maven アーティファクトの
+> 取得には認証（`read:packages` 付きの個人アクセストークン）が必要です（Gradle は匿名では
+> 取り込めません）。[GitHub Releases](https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK/releases)
+> のページに添付した AAR にはその制約がありません。導入を簡単にするため、
+> JitPack や Maven Central への公開も検討の価値があります。
+
 ライブラリの Manifest が `BLUETOOTH` / `BLUETOOTH_ADMIN` / `BLUETOOTH_CONNECT` と
 `com.xiaomi.touchservice` の `<queries>` をアプリへマージするため、Manifest の追記は不要です。
 BLE スキャン（`connectAuto()` の④）を使う場合のみ、次を追加してください。

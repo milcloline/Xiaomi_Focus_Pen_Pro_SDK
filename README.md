@@ -165,6 +165,13 @@ Tagged releases (`v*`) publish to GitHub Packages through `.github/workflows/rel
 with the version taken from the tag. The POM carries name/license/SCM metadata, and GPG
 signing only runs when `-PsigningKey`/`-PsigningPassword` are supplied.
 
+> **Note on GitHub Packages:** even for a public repository, resolving maven artifacts
+> from GitHub Packages requires authentication (a personal access token with
+> `read:packages`) — Gradle cannot fetch them anonymously. The AAR attached to the
+> [GitHub Releases](https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK/releases)
+> page has no such requirement. Publishing to JitPack or Maven Central (both resolvable
+> without a token) is worth considering for smoother adoption.
+
 The library manifest merges `BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT` and the
 `<queries>` entry for `com.xiaomi.touchservice` into your app, so no manifest edit is needed.
 Only if you use the BLE-scan fallback (`connectAuto()` path ④) add:

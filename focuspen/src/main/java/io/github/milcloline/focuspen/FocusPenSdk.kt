@@ -1164,6 +1164,7 @@ class FocusPenSdk(
      */
     fun bindEngine() {
         if (engineConn != null) return
+        warnIfUnknownEngineVersion()
         val intent = Intent("touchservice.intent.bind").apply {
             component = ComponentName(ENGINE_PACKAGE, ENGINE_CLASS)
         }
@@ -1233,6 +1234,27 @@ class FocusPenSdk(
             engineConn = null
             PenLog.e(TAG, "bindService 例外: ${e.message}")
             main.post { listener.onPenError(-3, "bindService failed: ${e.message}") }
+        }
+    }
+
+    /**
+     * PencilEngine のバージョンが動作確認済み（[KNOWN_ENGINE_VERSION]）と違う場合は警告する。
+     *
+     * ★[TXN_REGISTER] 等の transaction 番号と [FEATURE_COLORPICK] 等の機能IDは
+     *   実測（SDK_SPEC §5）に基づく決め打ちのため、システム更新でバージョンが上がると
+     *   壊れ得る。壊れた場合は onPenError(-3, ...) として通知される。
+     */
+    private fun warnIfUnknownEngineVersion() {
+        val v = engineVersion() ?: run {
+            PenLog.w(TAG, "PencilEngine バージョンを読めない（stylus_pencil_engine_version 未設定）")
+            return
+        }
+        if (v != KNOWN_ENGINE_VERSION) {
+            PenLog.w(
+                TAG,
+                "PencilEngine $v は動作確認済み（$KNOWN_ENGINE_VERSION）と異なります — " +
+                    "transaction 番号が変わっている可能性があります（SDK_SPEC §5）",
+            )
         }
     }
 
@@ -1360,6 +1382,9 @@ class FocusPenSdk(
             "com.xiaomi.touchservice.pencilengine.PencilEngineManagerService"
         private const val ENGINE_DESC =
             "com.xiaomi.touchservice.pencilengine.IPencilEngine"
+
+        /** トランザクション番号を実測した PencilEngine のバージョン（stylus_pencil_engine_version） */
+        private const val KNOWN_ENGINE_VERSION = "0.3.2"
 
         /** transaction 番号（実機で確定。詳細は SDK_SPEC.md §5） */
         const val TXN_REGISTER = 1          // registerListener(cb)

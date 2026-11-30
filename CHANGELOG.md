@@ -12,6 +12,11 @@
   codes are ignored (never mapped through the vendor keyCode).
 - Docs (KDoc / README / SDK_SPEC) aligned with the above changes and the actual `api`
   dependency on `kotlinx-coroutines-android` (hosts inherit it, no extra declaration).
+- `bindEngine()` warns when `stylus_pencil_engine_version` differs from the measured
+  `0.3.2` — the transaction numbers / feature IDs are reverse-engineered from that
+  version and may break on a system update. README now notes that GitHub Packages
+  needs a token to resolve even for public repos and that JitPack / Maven Central are
+  alternatives.
 
 ### Fixed
 - `vibrate()` mis-fired `onGestureEvent(0xDE)` on every haptic: the expected ACK for the

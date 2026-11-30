@@ -207,7 +207,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ```bash
 ./scripts/check-sdk-sync.sh        # verify FocusPenProSDK/ matches the copies under app/
-./gradlew testDebugUnitTest        # JVM unit tests (protocol constants and decision logic)
+./gradlew testDebugUnitTest        # JVM unit tests (protocol, decisions, GATT state machine/ACKs)
 ./gradlew :app:assembleRelease     # R8 (minifyEnabled) build; applies the :focuspen consumer rules
 ```
 
@@ -216,6 +216,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 The release build is the R8 check for the AAR: `app/build/outputs/mapping/release/mapping.txt`
 must list `FocusPenSdk` and `IPencilEngineCallback$Stub` without renaming, and the minified dex
 must still contain the `getScanCode` reflection string.
+
+The GATT state machine, subscription order, write serialisation and ACK correlation live in
+`PenGattLink` and are tested on the JVM: `FakeGattTransport` replays measured GATT callbacks and
+fe12 frames (including the `81 02 71 03` version ACK) through the `GattTransport` boundary.
 
 ### Smoke check
 
@@ -357,7 +361,8 @@ A minimal runnable example ships as
 | `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded (§10-2) |
 
 ★Calling the coroutine API requires `kotlinx-coroutines-android` on the caller side
-(`lifecycleScope.launch { … }`); the SDK source itself stays a single Kotlin file inside `:focuspen`.
+(`lifecycleScope.launch { … }`); the implementation stays inside `:focuspen` as `FocusPenSdk`
+plus the Android-independent `PenGattLink` and its `GattTransport` boundary.
 
 ---
 
@@ -372,8 +377,12 @@ A minimal runnable example ships as
 │       ├── main/
 │       │   ├── AndroidManifest.xml     ← permissions + <queries> merged into the host
 │       │   ├── aidl/…/IPencilEngineCallback.aidl
-│       │   └── java/io/github/milcloline/focuspen/FocusPenSdk.kt   ← the SDK
-│       └── test/…/FocusPenSdkProtocolTest.kt                      ← JVM unit tests
+│       │   └── java/io/github/milcloline/focuspen/
+│       │       ├── FocusPenSdk.kt          ← user-facing API / frame dispatch
+│       │       ├── PenGattLink.kt          ← connection state, ACKs (no Android imports)
+│       │       ├── GattTransport.kt        ← transport boundary + UUIDs
+│       │       └── AndroidGattTransport.kt ← BluetoothGatt adapter
+│       └── test/…/                         ← FocusPenSdkProtocolTest, PenGattLinkTest, FakeGattTransport
 ├── FocusPenProSDK/                     ← samples + specification
 │   ├── PenSmokeTest.kt                 ← minimal runnable example
 │   ├── FocusPenService.kt              ← foreground-service template

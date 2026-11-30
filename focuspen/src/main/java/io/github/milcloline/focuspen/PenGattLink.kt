@@ -1,0 +1,219 @@
+package io.github.milcloline.focuspen
+
+import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+
+/**
+ * BLE の接続状態遷移・購読順・書き込み直列化・ACK 照合を持つ。Android 非依存。
+ *
+ * 実機の挙動は [GattTransport]（実装は [AndroidGattTransport]）越しに再現し、
+ * JVM テストでは実測フレームを再生するフェイクを差し込む。
+ *
+ * 状態遷移（実測どおり）:
+ * ```
+ * IDLE → CONNECTING → DISCOVERING → SUBSCRIBING → READY
+ *   ↑         ↑(MTU 要求)  ↑(discoverServices)  ↑(fe12 → 電池 の CCCD 書き込み完了)
+ *   └─────────┴──────────── 切断 / エラー / close / markDisconnected
+ * ```
+ */
+internal class PenGattLink(
+    private val transport: GattTransport,
+    private val delegate: Delegate,
+) : GattTransport.Callback {
+
+    enum class State { IDLE, CONNECTING, DISCOVERING, SUBSCRIBING, READY }
+
+    interface Delegate {
+        /** notify 購読まで完了（実機では init 再生のトリガー） */
+        fun onReady()
+        fun onDisconnected()
+        /** fe12 フレーム（ACK 含む） */
+        fun onFrame(value: ByteArray)
+        fun onBattery(levelPercent: Int)
+        fun onError(status: Int, message: String)
+    }
+
+    @Volatile
+    var state: State = State.IDLE
+        private set
+
+    val isReady: Boolean get() = state == State.READY
+
+    private val ackQueue = ArrayBlockingQueue<ByteArray>(32)
+    private var subscribeQueue: List<UUID> = emptyList()
+    private var subscribeIdx = 0
+
+    /**
+     * GATT 書き込みの直列化キュー。
+     * vibrate / init / enableImuStream が同時に走っても GATT の書き込み順が守られ、
+     * 欠落しないようにする（GATT は連続 write を取りこぼすことがある）。
+     */
+    @Volatile private var writeExec = newWriteExec()
+    @Volatile private var closed = false
+
+    private fun newWriteExec() = Executors.newSingleThreadExecutor { r -> Thread(r, "pen-write") }
+
+    /** @return false = Bluetooth アダプタが無い。close() 後の再接続では実行キューも作り直す */
+    fun connect(address: String): Boolean {
+        closed = false
+        if (writeExec.isShutdown) writeExec = newWriteExec()
+        state = State.CONNECTING
+        val started = transport.connect(address, this)
+        if (!started) state = State.IDLE
+        return started
+    }
+
+    fun disconnect() {
+        transport.disconnect()
+        state = State.IDLE
+        subscribeQueue = emptyList()
+        subscribeIdx = 0
+    }
+
+    /** このリンクのリソースを解放する（再接続は [connect] で可能） */
+    fun close() {
+        closed = true
+        writeExec.shutdownNow()
+        transport.close()
+        state = State.IDLE
+    }
+
+    /** BT OFF など、トランスポートを閉じずに「未接続」として扱う */
+    fun markDisconnected() {
+        state = State.IDLE
+    }
+
+    fun clearAcks() {
+        ackQueue.clear()
+    }
+
+    /**
+     * fe11 へ 1 コマンドを送る（直列化キュー経由）。
+     * @return キューに受け付けたら true。未接続・close 後は false。
+     */
+    fun write(data: ByteArray): Boolean {
+        if (!isReady || closed) return false
+        return try {
+            writeExec.execute {
+                if (!isReady) return@execute
+                try {
+                    if (!transport.writeCharacteristic(PenUuids.CHR_FE11, data)) {
+                        delegate.onError(-1, "writeCharacteristic rejected")
+                    }
+                    // GATT が連続 write を取りこぼさないよう最小限の間隔を空ける
+                    Thread.sleep(30)
+                } catch (e: SecurityException) {
+                    state = State.IDLE
+                    delegate.onError(-1, "writeCharacteristic: ${e.message}")
+                } catch (_: InterruptedException) {
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    /** ACK を待つ。先頭バイトが「コマンド先頭バイト | 0x80」のフレームだけを採用する */
+    fun awaitAck(cmdFirst: Byte, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (true) {
+            val remain = deadline - System.nanoTime()
+            if (remain <= 0) return false
+            // ブロッキング取得（ACK 欠落時に 1 コアを占有しない）
+            val frame = try {
+                ackQueue.poll(remain, TimeUnit.NANOSECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            } ?: return false
+            if (PenProtocol.isAckFor(cmdFirst, frame)) return true
+        }
+    }
+
+    // ============================================================
+    // GattTransport.Callback（実機の GATT スレッドから呼ばれる）
+    // ============================================================
+
+    override fun onConnected() {
+        state = State.DISCOVERING
+        try { transport.requestMtu(517) } catch (_: SecurityException) {}
+    }
+
+    override fun onConnectFailed(status: Int) {
+        state = State.IDLE
+        delegate.onError(status, "connect status=$status")
+    }
+
+    override fun onDisconnected(status: Int) {
+        state = State.IDLE
+        if (status != 0) delegate.onError(status, "disconnect status=$status")
+        delegate.onDisconnected()
+    }
+
+    override fun onMtuChanged(mtu: Int) {
+        state = State.DISCOVERING
+        try { transport.discoverServices() } catch (_: SecurityException) {}
+    }
+
+    override fun onServicesDiscovered(status: Int, services: PenGattServices) {
+        if (status != 0) {
+            delegate.onError(status, "discoverServices status=$status")
+            return
+        }
+        if (!services.hasCommand || !services.hasEvents) {
+            // サービスが見つからないまま「接続済み」にすると無言で死ぬ
+            delegate.onError(-1, "pen GATT service not found (fe10/fe11/fe12)")
+            return
+        }
+        subscribeQueue = if (services.hasBattery) {
+            listOf(PenUuids.CHR_FE12, PenUuids.CHR_BAT)
+        } else {
+            listOf(PenUuids.CHR_FE12)
+        }
+        subscribeIdx = 0
+        state = State.SUBSCRIBING
+        subscribeNext(0)
+    }
+
+    override fun onDescriptorWrite(uuid: UUID, status: Int) {
+        if (status != 0) {
+            // 購読失敗を「接続済み」として扱わない（notify が来ないまま READY になるのを防ぐ）
+            delegate.onError(status, "notify subscribe failed ($uuid)")
+            return
+        }
+        subscribeNext(subscribeIdx + 1)
+    }
+
+    override fun onCharacteristicChanged(uuid: UUID, value: ByteArray) {
+        if (value.isEmpty()) return
+        if (uuid == PenUuids.CHR_BAT) {
+            delegate.onBattery(value[0].toInt() and 0xFF)
+            return
+        }
+        if (uuid != PenUuids.CHR_FE12) return
+        if ((value[0].toInt() and 0x80) != 0) ackQueue.offer(value) // ACK 形式
+        delegate.onFrame(value)
+    }
+
+    private fun subscribeNext(idx: Int) {
+        if (idx >= subscribeQueue.size) {
+            subscribeIdx = idx
+            state = State.READY
+            delegate.onReady()
+            return
+        }
+        val uuid = subscribeQueue[idx]
+        subscribeIdx = idx
+        try {
+            transport.setNotification(uuid, true)
+            if (!transport.writeDescriptor(uuid, true)) subscribeNext(idx + 1)
+        } catch (e: SecurityException) {
+            // 握り潰すと購読が途中で止まり、awaitConnected がタイムアウトまで待つだけになる
+            delegate.onError(-1, "notify subscribe: ${e.message}")
+        }
+    }
+}

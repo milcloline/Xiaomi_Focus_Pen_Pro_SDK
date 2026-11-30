@@ -6,10 +6,6 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.database.ContentObserver
-import android.bluetooth.BluetoothGatt
-import android.bluetooth.BluetoothGattCallback
-import android.bluetooth.BluetoothGattCharacteristic
-import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
@@ -33,16 +29,13 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.net.Uri
-import java.util.UUID
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 /**
- * FocusPenSdk — Xiaomi Focus Pen Pro 統合SDK（受信〜送信の全機能を1ファイルに集約）
+ * FocusPenSdk — Xiaomi Focus Pen Pro 統合SDK（受信〜送信の全機能を 1 つの API に集約）
  *
  * ▼できること（root不要 / Miui SDK不要 / Mi Canvas不要）
  *  1. BLE 直接制御     : 接続・完全init(20コマンド)・イベント受信・振動送信・バッテリ
@@ -224,9 +217,6 @@ class FocusPenSdk(
 
     private val appCtx: Context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private var gatt: BluetoothGatt? = null
-    private var cmdChar: BluetoothGattCharacteristic? = null
-    @Volatile private var bleConnected = false
 
     /** 進行中の init を直列化するロック（[runInitBlocking]） */
     private val initLock = Any()
@@ -249,10 +239,77 @@ class FocusPenSdk(
     private val waitEngineEvent =
         CopyOnWriteArrayList<Pair<Int?, CancellableContinuation<Triple<Int, Int, Int>>>>()
 
-    /** fe12 ACK フレームの受け渡し（init シーケンスの応答待ちに使用） */
-    private val ackQueue = ArrayBlockingQueue<ByteArray>(32)
     private var lastUnknownLog = 0L
     private var lastImuLog = 0L
+
+    /**
+     * BLE の状態遷移・購読・書き込み直列化・ACK 照合。
+     * Android 依存は [AndroidGattTransport] だけに閉じ込め、リンク本体は JVM テストで検証する。
+     */
+    private val link = PenGattLink(
+        AndroidGattTransport(appCtx),
+        object : PenGattLink.Delegate {
+            override fun onReady() {
+                Log.i(TAG, "Pen bridge ready")
+                main.post { listener.onPenConnected() }
+                // BT 復帰後の再接続では init も自動再生する（ストリーム/セッション復元）
+                if (initWasRun) runInitSequence()
+            }
+
+            override fun onDisconnected() {
+                main.post { listener.onPenDisconnected() }
+            }
+
+            override fun onFrame(value: ByteArray) {
+                val b0 = value[0].toInt() and 0xFF
+                // 生フレーム（ACK 含む全て）を観察用に配送（IMU 50Hz では重いので停止可能に）
+                if (emitRawFrames) main.post { listener.onRawFe12Frame(value.copyOf()) }
+                if (b0 == 0x81 && value.size >= 4) {
+                    // バージョン照会（cmd#3 `0100`）の ACK `81-02-71-03`
+                    penVersionHex = value.drop(2).joinToString(" ") { "%02X".format(it) }
+                }
+                when (b0) {
+                    EVT_SQUEEZE -> if (value.size >= 2) {
+                        val down = value[1] == 0x01.toByte()
+                        main.post { listener.onSqueeze(down) }
+                    }
+                    EVT_HOVER -> main.post { listener.onHoverProximity() }
+                    EVT_GEST_START, EVT_GEST_EXEC ->
+                        main.post { listener.onGestureEvent(b0, value) }
+                    EVT_IMU -> if (value.size >= 6) {
+                        val n = minOf(8, (value.size - 2) / 2)
+                        val axes = ShortArray(n)
+                        for (i in 0 until n) {
+                            val o = 2 + i * 2
+                            axes[i] = (((value[o].toInt() and 0xFF) or (value[o + 1].toInt() shl 8))).toShort()
+                        }
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastImuLog > 1000) {   // 50Hz を1秒に1本へ間引き
+                            lastImuLog = now
+                            main.post { listener.onImuFrame(axes, value) }
+                        }
+                    }
+                    else -> if ((b0 and 0x80) == 0) {
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastUnknownLog > 1000) {
+                            lastUnknownLog = now
+                            Log.i(TAG, "fe12 unknown[${value.size}B] ${value.toHex()}")
+                            main.post { listener.onUnknownFrame(value) }
+                        }
+                    }
+                }
+            }
+
+            override fun onBattery(levelPercent: Int) {
+                main.post { listener.onBattery(levelPercent) }
+            }
+
+            override fun onError(status: Int, message: String) {
+                Log.e(TAG, message)
+                main.post { listener.onPenError(status, message) }
+            }
+        },
+    )
 
     // ---- 自動リカバリ / エラー通知 ----
     /** Bluetooth OFF→ON 後に自動で再接続し、init 済みなら init も再生する（既定 true） */
@@ -261,16 +318,6 @@ class FocusPenSdk(
     private var initWasRun = false
     private var btReceiverRegistered = false
     private var penVersionHex: String? = null   // init cmd#3 の ACK（バージョン照会）から取得
-
-    /**
-     * GATT 書き込みの直列化キュー。
-     * vibrate / init / enableImuStream が同時に走っても GATT の書き込み順が守られ、
-     * 欠落しないようにする（GATT は連続 write を取りこぼすことがある）。
-     */
-    @Volatile private var writeExec: java.util.concurrent.ExecutorService = newWriteExec()
-
-    private fun newWriteExec(): java.util.concurrent.ExecutorService =
-        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "pen-write") }
 
     // PencilEngine
     private var engineBinder: IBinder? = null
@@ -287,8 +334,7 @@ class FocusPenSdk(
 
     /** ペンに接続（autoConnect=true で切断後も自動再接続） */
     fun connect(address: String) {
-        if (bleConnected && lastAddress == address) return   // 接続済みなら何もしない
-        if (writeExec.isShutdown) writeExec = newWriteExec()  // close() 後に再接続された場合
+        if (link.isReady && lastAddress == address) return   // 接続済みなら何もしない
         closed = false
         // 不正なアドレスを lastAddress に入れると autoRecovery がそれを再試行し続けるため先に検証する
         if (!BluetoothAdapter.checkBluetoothAddress(address)) {
@@ -297,25 +343,21 @@ class FocusPenSdk(
             return
         }
         // 既存の接続は明示的に切る（close だけだと onPenDisconnected が来ない）
-        gatt?.let { g ->
-            try { g.disconnect() } catch (_: Exception) {}
-            try { g.close() } catch (_: Exception) {}
-        }
-        bleConnected = false
-        gatt = null; cmdChar = null
+        link.disconnect()
         lastAddress = address
         registerBtStateReceiver()
-        val mgr = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter = mgr?.adapter
-        if (adapter == null) { Log.e(TAG, "Bluetooth adapter なし"); return }
         try {
-            val dev = adapter.getRemoteDevice(address)
-            gatt = dev.connectGatt(appCtx, true, gattCb, BluetoothDevice.TRANSPORT_LE)
+            if (!link.connect(address)) {
+                Log.e(TAG, "Bluetooth adapter なし")
+                return
+            }
             Log.i(TAG, "Connecting to $address")
         } catch (e: IllegalArgumentException) {
+            link.markDisconnected()
             Log.e(TAG, "不正なアドレス $address: ${e.message}")
             main.post { listener.onPenError(-1, "bad address: $address") }
         } catch (e: SecurityException) {
+            link.markDisconnected()
             Log.e(TAG, "BLUETOOTH_CONNECT 権限なし: ${e.message}")
             main.post { listener.onPenError(-2, "BLUETOOTH_CONNECT not granted") }
         }
@@ -323,12 +365,7 @@ class FocusPenSdk(
 
     fun disconnect() {
         engineUnbind()
-        gatt?.let { g ->
-            try { g.disconnect(); g.close() } catch (e: SecurityException) { Log.e(TAG, "${e.message}") }
-        }
-        gatt = null
-        cmdChar = null
-        bleConnected = false
+        link.disconnect()
     }
 
     /**
@@ -351,7 +388,7 @@ class FocusPenSdk(
         resumeAll(waitEngineBound, false)
         waitGesture.clear()
         waitEngineEvent.clear()
-        writeExec.shutdownNow()
+        link.close()
     }
 
     // ============================================================
@@ -382,16 +419,16 @@ class FocusPenSdk(
                 BluetoothAdapter.STATE_ON -> {
                     if (!autoRecovery) return
                     val addr = lastAddress ?: return
-                    if (bleConnected) return
+                    if (link.isReady) return
                     Log.i(TAG, "BT ON → 再接続 $addr（1.2秒後）")
                     main.postDelayed({
-                        if (!bleConnected) connect(addr)
+                        if (!link.isReady) connect(addr)
                         // init 再生は onPenConnected（bridge ready）後に自動で走る
                     }, 1200)
                 }
                 BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
-                    if (bleConnected) {
-                        bleConnected = false
+                    if (link.isReady) {
+                        link.markDisconnected()
                         main.post { listener.onPenDisconnected() }
                     }
                 }
@@ -676,7 +713,7 @@ class FocusPenSdk(
 
     /** GATT 接続確立（notify 購読完了）を待つ。既に接続済みなら即 true */
     suspend fun awaitConnected(timeoutMs: Long = 15_000): Boolean {
-        if (bleConnected) return true
+        if (link.isReady) return true
         return awaitT(timeoutMs, false, { waitConnected.add(it) }, { waitConnected.remove(it) })
     }
 
@@ -736,7 +773,7 @@ class FocusPenSdk(
         return true
     }
 
-    fun isBleConnected(): Boolean = bleConnected
+    fun isBleConnected(): Boolean = link.isReady
 
     // ============================================================
     // BLE: ペンの自動発見（アドレス解決）
@@ -881,7 +918,7 @@ class FocusPenSdk(
                     ?: try { d.name } catch (e: SecurityException) { null }
                 val advUuids = result.scanRecord?.serviceUuids
                 val hit = isFocusPenName(name)
-                        || advUuids?.any { it.uuid == UUID_FE10_ADVERTISED } == true
+                        || advUuids?.any { it.uuid == PenUuids.FE10_ADVERTISED } == true
                 if (hit) {
                     found = d
                     cancelPenScan()
@@ -954,43 +991,9 @@ class FocusPenSdk(
      *   （実際の失敗は [Listener.onPenError] で通知）。
      */
     private fun writeCmd(data: ByteArray): Boolean {
-        val ch = cmdChar
-        val g = gatt
-        if (ch == null || g == null || !bleConnected) {
-            Log.w(TAG, "write skipped (not ready): ${data.toHex()}")
-            return false
-        }
-        val exec = writeExec
-        if (exec.isShutdown) {
-            Log.w(TAG, "write skipped (closed): ${data.toHex()}")
-            return false
-        }
-        return try {
-            exec.execute {
-                val c = cmdChar
-                val gg = gatt
-                if (c == null || gg == null || !bleConnected) return@execute
-                try {
-                    c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                    c.value = data
-                    val started = gg.writeCharacteristic(c)
-                    if (!started) {
-                        Log.e(TAG, "writeCharacteristic が false を返した: ${data.toHex()}")
-                        main.post { listener.onPenError(-1, "writeCharacteristic rejected") }
-                    }
-                    // GATT が連続 write を取りこぼさないよう最小限の間隔を空ける
-                    Thread.sleep(30)
-                } catch (e: SecurityException) {
-                    Log.e(TAG, "writeCharacteristic 失敗: ${e.message}")
-                    bleConnected = false
-                    main.post { listener.onPenError(-1, "writeCharacteristic: ${e.message}") }
-                } catch (_: InterruptedException) {}
-            }
-            true
-        } catch (e: java.util.concurrent.RejectedExecutionException) {
-            Log.w(TAG, "write skipped (executor shutdown): ${data.toHex()}")
-            false
-        }
+        val accepted = link.write(data)
+        if (!accepted) Log.w(TAG, "write skipped (not ready): ${data.toHex()}")
+        return accepted
     }
 
     // ============================================================
@@ -1016,22 +1019,22 @@ class FocusPenSdk(
     /**
      * 20 コマンドを ACK 待ちしながら順に送る。
      * BT 復帰時の自動再生とホストの [runInitSequence] が同時に走ると
-     * `ackQueue.clear()` を奪い合って ACK を取りこぼすため、[initLock] で直列化する。
+     * ACK キューを取り合って取りこぼすため、[initLock] で直列化する。
      */
     private fun runInitBlocking(
         seq: List<ByteArray>,
         session: ByteArray,
         onDone: ((okCount: Int, total: Int) -> Unit)?,
     ) = synchronized(initLock) {
-        ackQueue.clear()
+        link.clearAcks()
         var ok = 0
         for ((i, cmd) in seq.withIndex()) {
-            ackQueue.clear()
+            link.clearAcks()
             if (!writeCmd(cmd)) {
                 Log.w(TAG, "init aborted at [${i + 1}/${seq.size}]: not ready")
                 break
             }
-            val acked = waitAck(cmd[0], 1200)
+            val acked = link.awaitAck(cmd[0], 1200)
             if (acked) ok++
             Log.i(TAG, "init[${i + 1}/${seq.size}] ${cmd.toHex()} → ACK=$acked")
             try { Thread.sleep(60) } catch (_: InterruptedException) {}
@@ -1044,175 +1047,6 @@ class FocusPenSdk(
     }
 
     private fun buildInitSeq(session: ByteArray): List<ByteArray> = PenInitSequence.build(session)
-
-    /** ACK ルール: 先頭バイトが「コマンド先頭バイト | 0x80」（52→D2, 30→B0, 5B→DB …） */
-    private fun waitAck(cmdFirst: Byte, timeoutMs: Long): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeoutMs
-        while (true) {
-            val remain = deadline - SystemClock.uptimeMillis()
-            if (remain <= 0) return false
-            // ブロッキング取得（旧実装は poll() + continue のビジーウェイトで
-            // ACK 欠落時に 1 コマンドあたり最大 1.2 秒 1 コアを占有していた）
-            val f = try {
-                ackQueue.poll(remain, TimeUnit.MILLISECONDS)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
-            } ?: return false
-            if (PenProtocol.isAckFor(cmdFirst, f)) return true
-        }
-    }
-
-    // ============================================================
-    // BLE: GATT コールバック
-    // ============================================================
-
-    private var pendingQueue: List<BluetoothGattCharacteristic> = emptyList()
-    private var pendingIdx = 0
-
-    private val gattCb = object : BluetoothGattCallback() {
-        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            when (newState) {
-                BluetoothProfile_CONNECTED -> {
-                    if (status != BluetoothGatt.GATT_SUCCESS) {
-                        // エラー状態の GATT クライアントは close しないと枠（端末あたり最大 32）を
-                        // 解放しない。要求を続けても notify は来ないため即座に諦める。
-                        Log.e(TAG, "connect 失敗 status=$status → close")
-                        main.post { listener.onPenError(status, "connect status=$status") }
-                        try { g.close() } catch (_: Exception) {}
-                        if (gatt === g) { gatt = null; cmdChar = null }
-                        return
-                    }
-                    try { g.requestMtu(517) } catch (e: SecurityException) { Log.e(TAG, "${e.message}") }
-                }
-                BluetoothProfile_DISCONNECTED -> {
-                    bleConnected = false
-                    if (status != BluetoothGatt.GATT_SUCCESS) {
-                        main.post { listener.onPenError(status, "disconnect status=$status") }
-                    }
-                    main.post { listener.onPenDisconnected() }
-                }
-            }
-        }
-
-        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            Log.i(TAG, "MTU=$mtu")
-            try { g.discoverServices() } catch (e: SecurityException) { Log.e(TAG, "${e.message}") }
-        }
-
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                Log.e(TAG, "discoverServices 失敗 status=$status")
-                main.post { listener.onPenError(status, "discoverServices status=$status") }
-                return
-            }
-            val queue = ArrayList<BluetoothGattCharacteristic>()
-            var fe12: BluetoothGattCharacteristic? = null
-            g.getService(SVC_FE10)?.let { svc ->
-                cmdChar = svc.getCharacteristic(CHR_FE11)
-                fe12 = svc.getCharacteristic(CHR_FE12)
-                fe12?.let { queue.add(it) }
-            }
-            if (cmdChar == null || fe12 == null) {
-                // サービスが見つからないまま「接続済み」にすると無言で死ぬ
-                Log.e(TAG, "ペンサービス fe10/fe11/fe12 が見つからない")
-                main.post { listener.onPenError(-1, "pen GATT service not found (fe10/fe11/fe12)") }
-                return
-            }
-            g.getService(SVC_BAT)?.getCharacteristic(CHR_BAT)?.let { queue.add(it) }
-            subscribeNext(g, queue, 0)
-        }
-
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                // 購読失敗を「接続済み」として扱わない（notify が来ないまま
-                // bleConnected=true になり、以降イベントが無言で落ちるのを防ぐ）
-                Log.e(TAG, "notify 購読失敗 status=$status uuid=${d.uuid}")
-                main.post { listener.onPenError(status, "notify subscribe failed (${d.uuid})") }
-                return
-            }
-            subscribeNext(g, pendingQueue, pendingIdx + 1)
-        }
-
-        private fun subscribeNext(g: BluetoothGatt, queue: List<BluetoothGattCharacteristic>, idx: Int) {
-            if (idx >= queue.size) {
-                bleConnected = true
-                Log.i(TAG, "Pen bridge ready")
-                main.post { listener.onPenConnected() }
-                // BT 復帰後の再接続では init も自動再生する（ストリーム/セッション復元）
-                if (initWasRun) runInitSequence()
-                return
-            }
-            try {
-                val ch = queue[idx]
-                g.setCharacteristicNotification(ch, true)
-                val d = ch.getDescriptor(CCCD)
-                if (d == null) { subscribeNext(g, queue, idx + 1); return }
-                d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                pendingQueue = queue; pendingIdx = idx
-                g.writeDescriptor(d)   // onDescriptorWrite で idx+1 へ
-            } catch (e: SecurityException) {
-                // 握り潰すと購読が途中で止まったまま awaitConnected が
-                // タイムアウトまで待つだけになるため、必ず通知する
-                Log.e(TAG, "notify 設定失敗: ${e.message}")
-                main.post { listener.onPenError(-1, "notify subscribe: ${e.message}") }
-            }
-        }
-
-        // フレームワーク側は API 33 から 3 引数版へ移行したが、minSdk 26 のため
-        // 2 引数版で受け取る（API 33+ はフレームワークが 2 引数版へフォールバックする）
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
-            val v = ch.value ?: return
-            if (v.isEmpty()) return
-            if (CHR_BAT == ch.uuid) {
-                main.post { listener.onBattery(v[0].toInt() and 0xFF) }
-                return
-            }
-            if (CHR_FE12 != ch.uuid) return
-            val b0 = v[0]
-            // 生フレーム（ACK 含む全て）を観察用に配送（IMU 50Hz では重いので停止可能に）
-            if (emitRawFrames) main.post { listener.onRawFe12Frame(v.copyOf()) }
-            if ((b0.toInt() and 0x80) != 0) {
-                ackQueue.offer(v)   // ACK 形式
-                if (b0.toInt() == 0x81 && v.size >= 4) {
-                    // バージョン照会（cmd#3 `0100`）の ACK `81-02-71-03`
-                    penVersionHex = v.drop(2).joinToString(" ") { "%02X".format(it) }
-                }
-            }
-
-            when (b0.toInt() and 0xFF) {
-                EVT_SQUEEZE -> if (v.size >= 2) {
-                    val down = v[1] == 0x01.toByte()
-                    main.post { listener.onSqueeze(down) }
-                }
-                EVT_HOVER -> main.post { listener.onHoverProximity() }
-                EVT_GEST_START, EVT_GEST_EXEC ->
-                    main.post { listener.onGestureEvent(b0.toInt() and 0xFF, v) }
-                EVT_IMU -> if (v.size >= 6) {
-                    val n = minOf(8, (v.size - 2) / 2)
-                    val axes = ShortArray(n)
-                    for (i in 0 until n) {
-                        val o = 2 + i * 2
-                        axes[i] = (((v[o].toInt() and 0xFF) or (v[o + 1].toInt() shl 8))).toShort()
-                    }
-                    val now = SystemClock.uptimeMillis()
-                    if (now - lastImuLog > 1000) {   // 50Hz を1秒に1本へ間引き
-                        lastImuLog = now
-                        main.post { listener.onImuFrame(axes, v) }
-                    }
-                }
-                else -> if ((b0.toInt() and 0x80) == 0) {
-                    val now = SystemClock.uptimeMillis()
-                    if (now - lastUnknownLog > 1000) {
-                        lastUnknownLog = now
-                        Log.i(TAG, "fe12 unknown[${v.size}B] ${v.toHex()}")
-                        main.post { listener.onUnknownFrame(v) }
-                    }
-                }
-            }
-        }
-    }
 
     // ============================================================
     // PencilEngine（com.xiaomi.touchservice）— 生 Binder トランザクション
@@ -1395,18 +1229,6 @@ class FocusPenSdk(
         // ---- 自動発見 ----
         private const val PREFS_NAME = "focus_pen_sdk"
         private const val PREF_ADDR = "pen_address"
-        /** アドバタイズに含まれる場合がある fe10（16bit UUID の標準ベース） */
-        private val UUID_FE10_ADVERTISED: UUID =
-            UUID.fromString("0000fe10-0000-1000-8000-00805f9b34fb")
-
-        // ---- GATT UUID ----
-        private val SVC_FE10: UUID = UUID.fromString("0000fe10-aa6c-462a-964a-7f2ed5b3e512")
-        private val CHR_FE11: UUID = UUID.fromString("0000fe11-aa6c-462a-964a-7f2ed5b3e512") // CMD (WNR)
-        private val CHR_FE12: UUID = UUID.fromString("0000fe12-aa6c-462a-964a-7f2ed5b3e512") // EVT (notify)
-        private val SVC_BAT: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
-        private val CHR_BAT: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
-        private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-
         // ---- fe12 イベントコード ----
         private const val EVT_SQUEEZE = 0x53      // 押し込み（v[1]: 1=down, 0=up）
         private const val EVT_HOVER = 0xE2        // ホバー近接
@@ -1436,16 +1258,13 @@ class FocusPenSdk(
         const val FEATURE_POSTURE = 1       // IMU 姿勢
         const val FEATURE_TOUCHFILM = 2     // ジェスチャ配送スイッチ
 
-        private const val BluetoothProfile_CONNECTED = 2
-        private const val BluetoothProfile_DISCONNECTED = 0
-
         private fun ByteArray.toHex(): String = joinToString("") { "%02X".format(it) }
     }
 }
 
 // ============================================================
 // 判定ロジック（JVM ユニットテストから検証する internal API）
-// SDK 本体は 1 ファイルのまま、Android に依存しない部分だけをここに切り出す
+// Android に依存しない部分をここに切り出す（GATT は PenGattLink 側）
 // ============================================================
 
 /** ペン名に含まれるキーワード（自動発見） */

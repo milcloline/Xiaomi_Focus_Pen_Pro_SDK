@@ -1,6 +1,6 @@
 # Xiaomi Focus Pen Pro SDK 仕様書
 
-**対象**: `focuspen/src/main/java/io/github/milcloline/focuspen/FocusPenSdk.kt`（`:focuspen` ライブラリモジュール）
+**対象**: `:focuspen` ライブラリモジュール（`FocusPenSdk.kt` / `PenGattLink.kt` / `GattTransport.kt`）
 **検証環境**: Xiaomi `piano_global`（25091RP04G）/ Android 16（API 36）/ HyperOS
 **検証日**: 2026-11-27〜28（すべての数値は実機測定値）
 
@@ -9,7 +9,9 @@
 ## 1. 概要
 
 Xiaomi Focus Pen Pro を root 不要・Miui SDK 不要・Mi Canvas 不要で扱うための SDK。
-本体は単一 Kotlin ファイルで、`:focuspen` ライブラリモジュール（AAR）として配布する。
+本体は利用者向け API（`FocusPenSdk`）と、Android 非依存の GATT リンク（`PenGattLink`:
+接続状態遷移・購読順・書き込み直列化・ACK 照合）に分かれ、`:focuspen` ライブラリモジュール（AAR）として配布する。
+BLE は `GattTransport` 境界越しに扱うため、実測フレームを再生するフェイクで JVM テストできる。
 機能は 3 つの経路で構成される。
 
 ```

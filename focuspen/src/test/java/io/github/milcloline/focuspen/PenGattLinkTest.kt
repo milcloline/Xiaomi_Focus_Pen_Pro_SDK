@@ -1,0 +1,292 @@
+package io.github.milcloline.focuspen
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * [PenGattLink]（接続状態遷移・購読順・書き込み直列化・ACK 照合）の JVM テスト。
+ *
+ * [FakeGattTransport] で実機の GATT コールバックと fe12 フレームを再生する。
+ * 実測値（ACK 形式 `D2`/`B0`/`DB`、バージョン ACK `81 02 71 03`）は
+ * FocusPenSdkProtocolTest と同じ前提。
+ */
+class PenGattLinkTest {
+
+    private val fake = FakeGattTransport()
+    private val recorder = Recorder()
+    private val link = PenGattLink(fake, recorder)
+
+    // ------------------------------------------------------------
+    // 接続状態遷移
+    // ------------------------------------------------------------
+
+    @Test
+    fun `connect discovery and subscription reach ready in the measured order`() {
+        assertTrue(link.connect(ADDR))
+        assertEquals(PenGattLink.State.CONNECTING, link.state)
+        assertEquals(listOf("connect:$ADDR"), fake.calls.toList())
+
+        fake.connected()
+        assertEquals(PenGattLink.State.DISCOVERING, link.state)
+        assertEquals("mtu:517", fake.calls.last())
+
+        fake.mtuChanged()
+        assertEquals("discover", fake.calls.last())
+
+        fake.discovered()
+        assertEquals(PenGattLink.State.SUBSCRIBING, link.state)
+        // fe12（イベント）→ 電池 の順に CCCD を書く
+        assertTrue(fake.calls.contains("notify:${PenUuids.CHR_FE12}:true"))
+        assertEquals("descriptor:${PenUuids.CHR_FE12}", fake.calls.last())
+
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        assertTrue(fake.calls.contains("notify:${PenUuids.CHR_BAT}:true"))
+        assertEquals("descriptor:${PenUuids.CHR_BAT}", fake.calls.last())
+        assertEquals(PenGattLink.State.SUBSCRIBING, link.state)
+
+        fake.descriptorWritten(PenUuids.CHR_BAT)
+        assertEquals(PenGattLink.State.READY, link.state)
+        assertTrue(link.isReady)
+        assertEquals("ready", recorder.awaitEvent())
+    }
+
+    @Test
+    fun `battery subscription is skipped when the battery service is absent`() {
+        fake.services = PenGattServices(hasCommand = true, hasEvents = true, hasBattery = false)
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        assertEquals(PenGattLink.State.READY, link.state)
+        assertFalse(fake.calls.any { it.contains(PenUuids.CHR_BAT.toString()) })
+    }
+
+    @Test
+    fun `missing pen service reports an error and never becomes ready`() {
+        fake.services = PenGattServices(hasCommand = false, hasEvents = false, hasBattery = false)
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(-1, error!!.first)
+        assertEquals("pen GATT service not found (fe10/fe11/fe12)", error.second)
+        assertFalse(link.isReady)
+        assertEquals(PenGattLink.State.DISCOVERING, link.state)
+    }
+
+    @Test
+    fun `descriptor write failure is reported instead of pretending to be ready`() {
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+        fake.descriptorWritten(PenUuids.CHR_FE12, status = 4)
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(4, error!!.first)
+        assertTrue(error.second.startsWith("notify subscribe failed ("))
+        assertFalse(link.isReady)
+    }
+
+    @Test
+    fun `connection failure reports the GATT status`() {
+        assertTrue(link.connect(ADDR))
+        fake.connectFailed(133)
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(133, error!!.first)
+        assertEquals("connect status=133", error.second)
+        assertEquals(PenGattLink.State.IDLE, link.state)
+    }
+
+    @Test
+    fun `disconnect reports status errors and fires onDisconnected`() {
+        ready()
+        fake.disconnected(status = 19)
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(19, error!!.first)
+        assertEquals("disconnect status=19", error.second)
+        assertEquals("disconnected", recorder.awaitEvent())
+        assertFalse(link.isReady)
+    }
+
+    // ------------------------------------------------------------
+    // 書き込み
+    // ------------------------------------------------------------
+
+    @Test
+    fun `write is rejected before the link is ready`() {
+        assertFalse(link.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+        assertTrue(fake.writes.isEmpty())
+    }
+
+    @Test
+    fun `write reaches the command characteristic once ready`() {
+        ready()
+        val cmd = byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())
+        assertTrue(link.write(cmd))
+
+        val written = recorder.awaitWrites(fake, 1).firstOrNull()
+        assertNotNull(written)
+        assertArrayEquals(cmd, written)
+        assertTrue(fake.calls.contains("write:${PenUuids.CHR_FE11}"))
+    }
+
+    @Test
+    fun `rejected write is reported`() {
+        ready()
+        fake.writeResult = false
+        assertTrue(link.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(-1, error!!.first)
+        assertEquals("writeCharacteristic rejected", error.second)
+    }
+
+    @Test
+    fun `security exception during write marks the link not ready`() {
+        ready()
+        fake.writeThrows = true
+        assertTrue(link.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals("writeCharacteristic: denied", error!!.second)
+        assertFalse(link.isReady)
+    }
+
+    // ------------------------------------------------------------
+    // ACK 照合（実測フレームの再生）
+    // ------------------------------------------------------------
+
+    @Test
+    fun `queued ack is matched by the command first byte`() {
+        ready()
+        fake.notification(PenUuids.CHR_FE12, 0xD2, 0x02, 0x71, 0x03)
+
+        assertTrue(link.awaitAck(0x52, 500))
+        assertEquals(1, recorder.frames.size)
+        assertArrayEquals(byteArrayOf(0xD2.toByte(), 0x02, 0x71, 0x03), recorder.frames[0])
+    }
+
+    @Test
+    fun `ack for another command times out`() {
+        ready()
+        link.clearAcks()
+        fake.notification(PenUuids.CHR_FE12, 0xDB, 0x00)
+
+        assertFalse(link.awaitAck(0x52, 50))
+    }
+
+    @Test
+    fun `version ack frame is replayed for the init command 0x01`() {
+        ready()
+        link.clearAcks()
+        // 実測: cmd#3 `0100` への ACK は `81 02 71 03`
+        fake.notification(PenUuids.CHR_FE12, 0x81, 0x02, 0x71, 0x03)
+
+        assertTrue(link.awaitAck(0x01, 500))
+    }
+
+    @Test
+    fun `init sequence can be replayed frame by frame`() {
+        ready()
+        val seq = PenInitSequence.build(byteArrayOf(0xAB.toByte(), 0xCD.toByte(), 0x12, 0x34))
+        for (cmd in seq.take(6)) {
+            link.clearAcks()
+            fake.notification(PenUuids.CHR_FE12, (cmd[0].toInt() and 0xFF) or 0x80, 0x01)
+            assertTrue("ACK for ${cmd[0]}", link.awaitAck(cmd[0], 500))
+        }
+    }
+
+    @Test
+    fun `battery notification is forwarded as a percentage`() {
+        ready()
+        fake.notification(PenUuids.CHR_BAT, 87)
+        assertEquals(listOf(87), recorder.batteries.toList())
+    }
+
+    // ------------------------------------------------------------
+
+    private fun ready() {
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        fake.descriptorWritten(PenUuids.CHR_BAT)
+        assertTrue(link.isReady)
+        recorder.awaitEvent()
+    }
+
+    private class Recorder : PenGattLink.Delegate {
+        val events = LinkedBlockingQueue<String>()
+        val errors = CopyOnWriteArrayList<Pair<Int, String>>()
+        val frames = CopyOnWriteArrayList<ByteArray>()
+        val batteries = CopyOnWriteArrayList<Int>()
+
+        override fun onReady() {
+            events += "ready"
+        }
+
+        override fun onDisconnected() {
+            events += "disconnected"
+        }
+
+        override fun onFrame(value: ByteArray) {
+            frames += value
+        }
+
+        override fun onBattery(levelPercent: Int) {
+            batteries += levelPercent
+        }
+
+        override fun onError(status: Int, message: String) {
+            errors += status to message
+        }
+
+        fun awaitEvent(timeoutMs: Long = 2_000): String? =
+            events.poll(timeoutMs, TimeUnit.MILLISECONDS)
+
+        fun awaitError(timeoutMs: Long = 2_000): Pair<Int, String>? =
+            awaitValue(errors, timeoutMs)
+
+        fun awaitWrites(fake: FakeGattTransport, count: Int, timeoutMs: Long = 2_000): List<ByteArray> {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline && fake.writes.size < count) {
+                Thread.sleep(5)
+            }
+            return fake.writes.toList()
+        }
+
+        private fun <T> awaitValue(values: List<T>, timeoutMs: Long): T? {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                values.firstOrNull()?.let { return it }
+                Thread.sleep(5)
+            }
+            return values.firstOrNull()
+        }
+    }
+
+    private companion object {
+        const val ADDR = "28:CE:15:2B:CF:20"
+    }
+}

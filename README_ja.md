@@ -202,7 +202,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ```bash
 ./scripts/check-sdk-sync.sh        # FocusPenProSDK/ と app/ 側コピーの一致検査
-./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル定数・判定ロジック）
+./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル・判定・GATT 状態遷移/ACK）
 ./gradlew :app:assembleRelease     # R8（minifyEnabled）ビルド。:focuspen の consumer rules を適用
 ```
 
@@ -211,6 +211,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 release ビルドが consumer rules の R8 検証です。`app/build/outputs/mapping/release/mapping.txt` で
 `FocusPenSdk` と `IPencilEngineCallback$Stub` が改名されていないこと、縮小後の dex に
 `getScanCode` のリフレクション文字列が残っていることを確認します。
+
+GATT の状態遷移・購読順・書き込み直列化・ACK 照合は `PenGattLink` にあり、JVM でテストします。
+`FakeGattTransport` が実測の GATT コールバックと fe12 フレーム（`81 02 71 03` のバージョン ACK を含む）を
+`GattTransport` 境界越しに再生します。
 
 ### 動作確認
 
@@ -365,8 +369,12 @@ class MyActivity : Activity() {
 │       ├── main/
 │       │   ├── AndroidManifest.xml     ← 権限と <queries> をホストへマージ
 │       │   ├── aidl/…/IPencilEngineCallback.aidl
-│       │   └── java/io/github/milcloline/focuspen/FocusPenSdk.kt   ← SDK 本体
-│       └── test/…/FocusPenSdkProtocolTest.kt                      ← JVM ユニットテスト
+│       │   └── java/io/github/milcloline/focuspen/
+│       │       ├── FocusPenSdk.kt          ← 公開 API / フレーム振り分け
+│       │       ├── PenGattLink.kt          ← 接続状態・ACK 照合（Android 非依存）
+│       │       ├── GattTransport.kt        ← トランスポート境界 + UUID
+│       │       └── AndroidGattTransport.kt ← BluetoothGatt アダプタ
+│       └── test/…/                         ← FocusPenSdkProtocolTest / PenGattLinkTest / FakeGattTransport
 ├── FocusPenProSDK/                     ← サンプル + 仕様書
 │   ├── PenSmokeTest.kt                 ← 最小実行例
 │   ├── FocusPenService.kt              ← フォアグラウンドサービス雛形

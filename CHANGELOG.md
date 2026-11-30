@@ -5,6 +5,9 @@
 ### Fixed
 - `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.
   Reconnection requires an explicit `connect()` call (this also covers `close()`).
+- Gesture events from the BLE fe12 `DE`/`D0` frames no longer pretend to match a
+  `Gesture` (they never could — the vendor codes are not scan/HID codes). `awaitGesture`
+  and the `GestureReceived` event are now resolved by the `onKeyEvent` path only.
 
 ## 1.1.0
 

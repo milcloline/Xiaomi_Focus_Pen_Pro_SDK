@@ -163,10 +163,8 @@ class FocusPenSdk(
             userListener.onSqueeze(down)
         }
         override fun onGestureEvent(code: Int, payload: ByteArray) {
-            gestureFromCode(code)?.let {
-                resumeGesture(it)
-                _events.tryEmit(PenEvent.GestureReceived(it))
-            }
+            // fe12 の 0xDE/0xD0 は Gesture に写像できない生ベンダーイベントなので
+            // 待ち合わせ・Flow には流さず、生のままホストへ配信するだけにする。
             userListener.onGestureEvent(code, payload)
         }
         override fun onImuFrame(axes: ShortArray, raw: ByteArray) { userListener.onImuFrame(axes, raw) }
@@ -258,6 +256,7 @@ class FocusPenSdk(
         val id = if (scan != null) "scan=0x%02X".format(scan) else "keyCode=0x%02X".format(event.keyCode)
         PenLog.d(TAG, "Gesture: ${g.label} ($id hid=0x%02X)".format(g.hidUsage))
         resumeGesture(g)   // Coroutine API（awaitGesture/awaitSqueeze）へ通知
+        _events.tryEmit(PenEvent.GestureReceived(g))   // Flow にも KeyEvent 由来を流す
         return g
     }
 
@@ -757,10 +756,6 @@ class FocusPenSdk(
         }
     }
 
-    /** fe12 のジェスチャコード → Gesture（linuxScan / HID usage の両方で照会） */
-    private fun gestureFromCode(code: Int): Gesture? =
-        Gesture.fromScanCode(code) ?: Gesture.entries.find { it.hidUsage == code }
-
     /**
      * suspend 待ち合わせの共通実装（標準ライブラリのみ）。
      * [register] が待機者を登録し、[timeoutMs] を過ぎると [timeoutValue] で返る。
@@ -815,7 +810,12 @@ class FocusPenSdk(
             runInitSequence { ok, total -> if (cont.isActive) cont.resume(ok to total) }
         }, {})
 
-    /** 次に [target] のジェスチャが発生するのを待つ（発生したらその Gesture、なければ null） */
+    /**
+     * 次に [target] のジェスチャが発生するのを待つ（発生したらその Gesture、なければ null）。
+     *
+     * ★解決されるのは [onKeyEvent] 経由のみ（フォーカス必須）。
+     *   BLE の squeeze は [awaitSqueeze] / [Listener.onSqueeze] を使うこと。
+     */
     suspend fun awaitGesture(target: Gesture, timeoutMs: Long = 30_000): Gesture? =
         awaitT<Gesture?>(timeoutMs, null, { waitGesture.add(target to it) }, { waitGesture.remove(target to it) })
 

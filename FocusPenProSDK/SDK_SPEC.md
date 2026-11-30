@@ -279,7 +279,7 @@ fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**�
 | API | 説明 |
 |---|---|
 | `sendRawCommand(bytes: ByteArray)` | 任意の fe11 コマンド送信 |
-| `Listener.onRawFe12Frame(raw)` | **すべての** fe12 フレーム（ACK 含む・間引きなし） |
+| `Listener.onRawFe12Frame(raw)` | **すべての** fe12 フレーム（ACK 含む・間引きなし）。`emitRawFrames = false` で抑止できる |
 
 既知イベント以外のフレームは `onUnknownFrame(raw)` にも流れる（1秒に1本へ間引き）。
 新しいコマンドを発見したらこの 2 つで観察 → 定数/API に昇格、が拡張フロー。
@@ -498,15 +498,16 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `connectAuto(onResult: ((BluetoothDevice?, String) -> Unit)?)` | **自動発見して接続**（§4-0） |
 | `resolvePenAddress(onResult: (BluetoothDevice?, String) -> Unit)` | 自動発見のみ（接続しない） |
 | `forgetPen()` | 解決アドレスのキャッシュを消す |
-| `missingPermissions(): List<String>` | 欠けている実行時権限の一覧（ホスト側で要求する） |
-| `sendRawCommand(bytes: ByteArray)` | 任意の fe11 コマンド送信（§4-8） |
+| `missingPermissions(forScan: Boolean = false): List<String>` | 欠けている実行時権限の一覧（`forScan = true` でスキャン用も含める） |
+| `sendRawCommand(bytes: ByteArray): Boolean` | 任意の fe11 コマンド送信（§4-8。未接続・準備未完了なら false） |
 | `penVersion(): String?` | ファームウェアバージョン（init 後に取得、§4-7） |
 | `autoRecovery: Boolean` | BT OFF→ON の自動再接続＋init 再生（既定 true） |
 | `disconnect()` | 切断＋engineUnbind |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
-| `enableImuStream(on: Boolean)` | `5B0101` / `5B0100` |
-| `vibrate(pattern: Byte = HAPTIC_CLICK)` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+| `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+| `close()` | 全リソース解放（disconnect + レシーバ解除 + 待機解除 + 書き込みスレッド停止） |
 
 ### ジェスチャ
 
@@ -531,6 +532,7 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | API | 説明 |
 |---|---|
 | `stylusSetting(key, def): Int` | Settings.System から読み取り（権限不要） |
+| `stylusSettingString(key, def): String?` / `engineVersion()` | String 設定の読み取り（`stylus_pencil_engine_version` = 実測 "0.3.2"） |
 | `observeStylusSettings(keys, onChange)` / `unobserveStylusSettings()` | 設定変更の監視（ContentObserver・main スレッド通知） |
 | `gestureAssignments(): Pair<Int, Int>` | 現在の割当（double_click, pinch の機能ID） |
 | `StylusKey.DOUBLE_CLICK / PINCH / HOVER_ENABLE / ...` | 実キー定数 |
@@ -545,7 +547,7 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 `onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
 `onUnknownFrame(raw)` / `onInitComplete(ok, total)`（`runInitSequence` 完了時に発火）/
 `onPenError(status, message)` / `onRawFe12Frame(raw)` / `onEngineEvent(type, a, b)` /
-`onEngineBound()`
+`onEngineBound()` / `onEngineDisconnected()`
 
 ### Coroutine API（suspend — 詳細は §10）
 

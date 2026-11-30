@@ -177,6 +177,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 2026-11-28 に `./gradlew assembleDebug` でのビルド成功を確認済みです
   （JDK 17 / Android SDK platform-34 / build-tools 34.0.0）。
 
+### テストと CI
+
+```bash
+./scripts/check-sdk-sync.sh        # FocusPenProSDK/ と app/ 側コピーの一致検査
+./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル定数・判定ロジック）
+```
+
+`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug` を実行します。
+
 ### 動作確認
 
 アプリを起動するとログで次の順に通ります（`adb logcat -s PenSmoke`）:
@@ -280,8 +289,11 @@ class MyActivity : Activity() {
 | `disconnect()` | 切断＋engineUnbind |
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20 コマンドの init 再生（全 ACK 待ち） |
-| `enableImuStream(on: Boolean)` | `5B0101` / `5B0100`（ACK は返るが IMU は届かない） |
-| `vibrate(pattern: Byte = HAPTIC_CLICK)` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+| `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100`（ACK は返るが IMU は届かない） |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+| `sendRawCommand(bytes: ByteArray): Boolean` | 任意の fe11 コマンド送信（未接続・準備未完了なら false） |
+| `missingPermissions(forScan: Boolean = false)` | 欠けている実行時権限（スキャン経路を使う場合のみ `forScan = true`） |
+| `close()` | レシーバ / ContentObserver / 書き込みスレッド / engine を解放（`onDestroy` から呼ぶ） |
 
 ### ジェスチャ
 
@@ -306,7 +318,7 @@ class MyActivity : Activity() {
 `onPenConnected` / `onPenDisconnected` / `onHoverProximity` / `onSqueeze(down)` /
 `onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
 `onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
-`onEngineBound()`
+`onEngineBound()` / `onEngineDisconnected()`
 
 ### Coroutine（suspend）と背面受信
 

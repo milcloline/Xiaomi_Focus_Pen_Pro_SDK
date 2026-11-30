@@ -181,6 +181,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - Verified with `./gradlew assembleDebug` on 2026-11-28
   (JDK 17 / Android SDK platform-34 / build-tools 34.0.0).
 
+### Tests and CI
+
+```bash
+./scripts/check-sdk-sync.sh        # verify FocusPenProSDK/ matches the copies under app/
+./gradlew testDebugUnitTest        # JVM unit tests (protocol constants and decision logic)
+```
+
+`.github/workflows/ci.yml` runs the sync check, the unit tests and `assembleDebug` on every push / pull request.
+
 ### Smoke check
 
 On launch the log shows (follow with `adb logcat -s PenSmoke`):
@@ -287,8 +296,11 @@ A minimal runnable example ships as
 | `disconnect()` | Disconnect + engineUnbind |
 | `isBleConnected(): Boolean` | Connection state |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | Replay the 20-command init (waits for every ACK) |
-| `enableImuStream(on: Boolean)` | `5B0101` / `5B0100` (ACK is returned, but IMU data never arrives) |
-| `vibrate(pattern: Byte = HAPTIC_CLICK)` | Haptics (`HAPTIC_CLICK` / `HAPTIC_MEDIUM`) |
+| `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` (ACK is returned, but IMU data never arrives) |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | Haptics (`HAPTIC_CLICK` / `HAPTIC_MEDIUM`) |
+| `sendRawCommand(bytes: ByteArray): Boolean` | Raw fe11 write (returns false when not connected/ready) |
+| `missingPermissions(forScan: Boolean = false)` | Missing runtime permissions (`forScan = true` only if you use the BLE-scan fallback) |
+| `close()` | Release the receiver / content observer / write thread / engine (call from `onDestroy`) |
 
 ### Gestures
 
@@ -313,7 +325,7 @@ A minimal runnable example ships as
 `onPenConnected` / `onPenDisconnected` / `onHoverProximity` / `onSqueeze(down)` /
 `onGestureEvent(code, payload)` / `onImuFrame(axes, raw)` / `onBattery(pct)` /
 `onUnknownFrame(raw)` / `onInitComplete(ok, total)` / `onEngineEvent(type, a, b)` /
-`onEngineBound()`
+`onEngineBound()` / `onEngineDisconnected()`
 
 ### Coroutine (suspend) & background reception
 

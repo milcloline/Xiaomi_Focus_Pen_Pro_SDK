@@ -1,5 +1,16 @@
 package io.github.milcloline.focuspen
 
+/**
+ * 押し込み（squeeze）をどちらの経路から配信するか。
+ *
+ * - [KEY_EVENT]（既定）: KeyEvent（TouchFilm + フォーカス）のみ。BLE の fe12 `53` は捨てる。
+ * - [BLE]: fe12 のみ。KeyEvent の SQUEEZE は返さない。
+ * - [BOTH]: 両方（1.1.0 までの挙動）。
+ *
+ * KeyEvent はフォアグラウンドのみ、BLE はバックグラウンドでも届く。
+ */
+enum class SqueezeSource { KEY_EVENT, BLE, BOTH }
+
 /** GATT の接続状態。購読完了で [READY]（= 書き込み可能）。 */
 enum class ConnectionState {
     DISCONNECTED,

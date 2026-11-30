@@ -53,12 +53,11 @@ public final class io/github/milcloline/focuspen/FocusPenSdk : java/lang/AutoClo
 	public final fun gestureAssignments ()Lkotlin/Pair;
 	public final fun getAutoRecovery ()Z
 	public final fun getConnectionState ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun getDedupeSqueeze ()Z
 	public final fun getEmitRawFrames ()Z
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getLogLevel ()Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;
 	public final fun getSTYLUS_DEFAULTS ()Ljava/util/Map;
-	public final fun getSqueezeDedupeWindowMs ()J
+	public final fun getSqueezeSource ()Lio/github/milcloline/focuspen/SqueezeSource;
 	public final fun isBleConnected ()Z
 	public final fun missingPermissions ()Ljava/util/List;
 	public final fun missingPermissions (Z)Ljava/util/List;
@@ -79,10 +78,9 @@ public final class io/github/milcloline/focuspen/FocusPenSdk : java/lang/AutoClo
 	public static synthetic fun runInitSequence$default (Lio/github/milcloline/focuspen/FocusPenSdk;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public final fun sendRawCommand ([B)Z
 	public final fun setAutoRecovery (Z)V
-	public final fun setDedupeSqueeze (Z)V
 	public final fun setEmitRawFrames (Z)V
 	public final fun setLogLevel (Lio/github/milcloline/focuspen/FocusPenSdk$LogLevel;)V
-	public final fun setSqueezeDedupeWindowMs (J)V
+	public final fun setSqueezeSource (Lio/github/milcloline/focuspen/SqueezeSource;)V
 	public final fun setStylusSetting (Ljava/lang/String;IZ)Z
 	public static synthetic fun setStylusSetting$default (Lio/github/milcloline/focuspen/FocusPenSdk;Ljava/lang/String;IZILjava/lang/Object;)Z
 	public final fun startUp (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -299,5 +297,14 @@ public final class io/github/milcloline/focuspen/PenEvent$Squeeze : io/github/mi
 	public final fun getDown ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/milcloline/focuspen/SqueezeSource : java/lang/Enum {
+	public static final field BLE Lio/github/milcloline/focuspen/SqueezeSource;
+	public static final field BOTH Lio/github/milcloline/focuspen/SqueezeSource;
+	public static final field KEY_EVENT Lio/github/milcloline/focuspen/SqueezeSource;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/milcloline/focuspen/SqueezeSource;
+	public static fun values ()[Lio/github/milcloline/focuspen/SqueezeSource;
 }
 

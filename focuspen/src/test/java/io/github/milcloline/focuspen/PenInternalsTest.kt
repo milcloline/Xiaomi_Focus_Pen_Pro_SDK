@@ -1,41 +1,36 @@
 package io.github.milcloline.focuspen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertFalse
 import org.junit.Test
-import java.util.concurrent.TimeUnit
 
 /**
- * squeeze の二重配信抑止と init リトライのロジック（Android 非依存）。
+ * 押し込みの配信元ポリシーと init リトライのロジック（Android 非依存）。
  */
 class PenInternalsTest {
 
     // ------------------------------------------------------------
-    // SqueezeDeduplicator
+    // SqueezeRouting
     // ------------------------------------------------------------
 
     @Test
-    fun `second squeeze inside the window is suppressed`() {
-        var now = 0L
-        val dedupe = SqueezeDeduplicator(
-            windowNanos = TimeUnit.MILLISECONDS.toNanos(150),
-            clock = { now },
-        )
-
-        assertTrue(dedupe.allow())
-        now += TimeUnit.MILLISECONDS.toNanos(100)
-        assertFalse(dedupe.allow())
-        now += TimeUnit.MILLISECONDS.toNanos(50)
-        assertTrue(dedupe.allow())
+    fun `key event is the default squeeze source and BLE is ignored`() {
+        assertFalse(SqueezeRouting.fromBle(SqueezeSource.KEY_EVENT))
+        assertTrue(SqueezeRouting.fromKeyEvent(SqueezeSource.KEY_EVENT))
     }
 
     @Test
-    fun `zero window never suppresses`() {
-        val dedupe = SqueezeDeduplicator(windowNanos = 0, clock = { 0L })
-        assertTrue(dedupe.allow())
-        assertTrue(dedupe.allow())
+    fun `ble source ignores the key event path`() {
+        assertTrue(SqueezeRouting.fromBle(SqueezeSource.BLE))
+        assertFalse(SqueezeRouting.fromKeyEvent(SqueezeSource.BLE))
+    }
+
+    @Test
+    fun `both keeps the pre-1_1_0 behaviour`() {
+        assertTrue(SqueezeRouting.fromBle(SqueezeSource.BOTH))
+        assertTrue(SqueezeRouting.fromKeyEvent(SqueezeSource.BOTH))
     }
 
     // ------------------------------------------------------------

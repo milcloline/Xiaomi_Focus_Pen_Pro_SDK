@@ -27,23 +27,10 @@ internal object PenLog {
     }
 }
 
-/**
- * 押し込みが BLE 経路（fe12 `53`）と KeyEvent 経路の両方に届く環境で、
- * 同じ操作の二重配信を時間窓で抑止する。窓内の 2 回目以降は false。
- */
-internal class SqueezeDeduplicator(
-    private val windowNanos: Long,
-    private val clock: () -> Long = System::nanoTime,
-) {
-    private var last = Long.MIN_VALUE
-
-    fun allow(): Boolean {
-        val now = clock()
-        val prev = last
-        if (prev != Long.MIN_VALUE && now - prev < windowNanos) return false
-        last = now
-        return true
-    }
+/** 押し込みの配信元ポリシー（[SqueezeSource] の判定を JVM でテストするための純粋ロジック） */
+internal object SqueezeRouting {
+    fun fromBle(source: SqueezeSource): Boolean = source != SqueezeSource.KEY_EVENT
+    fun fromKeyEvent(source: SqueezeSource): Boolean = source != SqueezeSource.BLE
 }
 
 /**

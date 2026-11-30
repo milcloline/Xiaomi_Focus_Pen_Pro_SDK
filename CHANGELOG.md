@@ -7,8 +7,8 @@
   `SharedFlow` (`events`) alongside the existing callbacks.
 - `logLevel` (`NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG`, default `WARN`) so host apps can
   silence MAC addresses and raw frames.
-- Opt-in `dedupeSqueeze` (150 ms window, `squeezeDedupeWindowMs`) for pens that deliver
-  the same squeeze through both the BLE and KeyEvent paths.
+- `squeezeSource` (`KEY_EVENT` default / `BLE` / `BOTH`): squeeze is delivered from KeyEvent
+  only by default and the BLE `53` frame is ignored, so one press produces one event.
 - `ListenerAdapter` for Java callers, `AutoCloseable` on `FocusPenSdk`, and
   `@JvmOverloads` on APIs with default arguments.
 - JVM tests for the GATT link, squeeze dedupe, init retries, protocol constants.
@@ -18,6 +18,8 @@
 - Minified (`minifyEnabled true`) release build in CI to exercise the consumer rules.
 
 ### Changed
+- **Breaking:** squeeze is no longer delivered from BLE by default. Background squeeze
+  (foreground service) needs `squeezeSource = SqueezeSource.BLE`; `BOTH` restores 1.0.0.
 - `kotlinx-coroutines-android` is now an `api` dependency because `StateFlow`/`SharedFlow`
   appear in the public API.
 - `init` retries a command once when its ACK is missing (success path unchanged).

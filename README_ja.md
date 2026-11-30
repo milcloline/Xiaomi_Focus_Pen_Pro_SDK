@@ -84,7 +84,7 @@ Manifest Merger が利用側アプリへ自動でマージします。
 |---|---|---|
 | 押し込み / スワイプ上・下 / ダブルタップ | ③ KeyEvent | TouchFilm 有効化＋フォーカス |
 | ホバー近接 | ① fe12 `E2` | BLE 接続のみ（常時） |
-| squeeze 検知（HID 前） | ① fe12 `53` | BLE 接続のみ（常時） |
+| squeeze 検知（HID 前） | ① fe12 `53` | BLE 接続のみだが**既定では配信しない**（`squeezeSource`） |
 | バッテリ残量 | ① 2A19 | BLE 接続のみ（常時） |
 | 振動フィードバック | ① fe11 `5E` | BLE 接続のみ（常時） |
 | ペン設定初期化（20 コマンド） | ① fe11 init | BLE 接続のみ |
@@ -265,7 +265,7 @@ cp FocusPenProSDK/FocusPenService.kt \
 ```kotlin
 class MyActivity : Activity() {
     private val pen = FocusPenSdk(this, object : FocusPenSdk.Listener {
-        override fun onSqueeze(down: Boolean)  { /* 押し込み（HID経路とは独立） */ }
+        override fun onSqueeze(down: Boolean)  { /* BLE の押し込み。squeezeSource = BLE/BOTH のときだけ */ }
         override fun onHoverProximity()        { /* ペン接近 */ }
         override fun onBattery(pct: Int)       { /* バッテリ残量 */ }
         override fun onEngineEvent(t: Int, a: Int, b: Int) { /* ColorPick 等 */ }
@@ -326,10 +326,16 @@ class MyActivity : Activity() {
 | `connectionState: StateFlow<ConnectionState>` | GATT 状態（`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`） |
 | `events: SharedFlow<PenEvent>` | コールバックと同じ内容の型付きイベント（購読者なしでも可） |
 | `logLevel` | `NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG`（既定 `WARN`） |
-| `dedupeSqueeze` / `squeezeDedupeWindowMs` | 1 回の押し込みが BLE と KeyEvent の両方に届く場合の二重配信を抑止（既定 off） |
+| `squeezeSource` | 押し込みを配信する経路（既定 `KEY_EVENT`。BLE の `53` は捨てる）／`BLE`／`BOTH` |
 
 `ListenerAdapter` は Java 向けの空実装です。init は ACK が無いコマンドを 1 回だけ再送します
 （成功経路の挙動は変わりません）。
+
+**押し込みの配信元:** 既定は `SqueezeSource.KEY_EVENT` のため、1 回の押し込みは
+`onKeyEvent(...) == Gesture.SQUEEZE` として 1 回だけ届き、BLE の `53` は捨てます。
+KeyEvent は `bindEngine()`（TouchFilm）とフォーカスが必要です。背面で受ける
+フォアグラウンドサービスでは `squeezeSource = SqueezeSource.BLE` を設定してください
+（1.1.0 までの両方配信に戻すなら `BOTH`）。
 
 ### ジェスチャ
 
@@ -363,7 +369,7 @@ class MyActivity : Activity() {
 | `suspend startUp(timeoutMs): Boolean` | 発見→接続→init→engine バインドを**一括** |
 | `suspend resolvePen / connectPen / awaitConnected / runInit / awaitGesture / awaitSqueeze / awaitEngineBound / awaitEngineEvent` | 待ち合わせ系（タイムアウト付き。詳細は SDK_SPEC §10-1） |
 | `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | スタイラス設定の読取・変更監視（**権限不要**。機能ID対応表は §5-6） |
-| `FocusPenService.kt`（同梱） | 背面でも fe12 系（squeeze 等）を受信し続ける**フォアグラウンドサービス雛形**（§10-2） |
+| `FocusPenService.kt`（同梱） | 背面でも fe12 系を受信し続ける**フォアグラウンドサービス雛形**（squeeze は `squeezeSource = SqueezeSource.BLE` が必要・§10-2） |
 
 ★Coroutine API の利用には呼び出し側に `kotlinx-coroutines-android` が必要
 （`lifecycleScope.launch { … }` で呼ぶため。SDK 本体は `:focuspen` 内の 1 ファイルのまま）。

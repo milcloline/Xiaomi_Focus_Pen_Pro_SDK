@@ -89,7 +89,7 @@ Features are split across three paths:
 |---|---|---|
 | Press / swipe up・down / double tap | (3) KeyEvent | TouchFilm enabled + focus |
 | Hover proximity | (1) fe12 `E2` | BLE connected only (always) |
-| Squeeze detection (pre-HID) | (1) fe12 `53` | BLE connected only (always) |
+| Squeeze detection (pre-HID) | (1) fe12 `53` | BLE connected only — but **not delivered by default** (`squeezeSource`) |
 | Battery level | (1) 2A19 | BLE connected only (always) |
 | Haptic feedback | (1) fe11 `5E` | BLE connected only (always) |
 | Pen setup (20-command init) | (1) fe11 init | BLE connected only |
@@ -271,7 +271,7 @@ cp FocusPenProSDK/FocusPenService.kt \
 ```kotlin
 class MyActivity : Activity() {
     private val pen = FocusPenSdk(this, object : FocusPenSdk.Listener {
-        override fun onSqueeze(down: Boolean)  { /* press (independent of the HID path) */ }
+        override fun onSqueeze(down: Boolean)  { /* BLE squeeze; needs squeezeSource = BLE/BOTH */ }
         override fun onHoverProximity()        { /* pen near the screen */ }
         override fun onBattery(pct: Int)       { /* battery level */ }
         override fun onEngineEvent(t: Int, a: Int, b: Int) { /* ColorPick etc. */ }
@@ -333,10 +333,15 @@ A minimal runnable example ships as
 | `connectionState: StateFlow<ConnectionState>` | GATT state (`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`) |
 | `events: SharedFlow<PenEvent>` | Typed stream of the same events as the callbacks (no subscriber is required) |
 | `logLevel` | `NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG` (default `WARN`) |
-| `dedupeSqueeze` / `squeezeDedupeWindowMs` | Suppress the BLE/KeyEvent double delivery of one squeeze (default off) |
+| `squeezeSource` | Which path delivers squeeze: `KEY_EVENT` (default; BLE `53` is dropped), `BLE`, or `BOTH` |
 
 `ListenerAdapter` is an empty implementation of `Listener` for Java callers. `init` retries a
 command once when its ACK is missing (the successful path is unchanged).
+
+**Squeeze delivery:** the default is `SqueezeSource.KEY_EVENT`, so one physical press produces
+exactly one `onKeyEvent(...) == Gesture.SQUEEZE` and the BLE `53` frame is ignored. KeyEvent
+requires `bindEngine()` (TouchFilm) and app focus; for background squeeze (foreground service)
+set `squeezeSource = SqueezeSource.BLE` (or `BOTH` for the pre-1.1.0 behaviour).
 
 ### Gestures
 
@@ -370,7 +375,7 @@ command once when its ACK is missing (the successful path is unchanged).
 | `suspend startUp(timeoutMs): Boolean` | One-shot setup: discovery → connect → init → engine bind |
 | `suspend resolvePen / connectPen / awaitConnected / runInit / awaitGesture / awaitSqueeze / awaitEngineBound / awaitEngineEvent` | Timeout-aware awaiters (details in SDK_SPEC §10-1) |
 | `stylusSetting(key)` / `observeStylusSettings { k, v -> … }` / `gestureAssignments()` | Read/observe stylus gesture-assignment settings (**no permission needed**, function-ID table in §5-6) |
-| `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded (§10-2) |
+| `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded; set `squeezeSource = SqueezeSource.BLE` (§10-2) |
 
 ★Calling the coroutine API requires `kotlinx-coroutines-android` on the caller side
 (`lifecycleScope.launch { … }`); the implementation stays inside `:focuspen` as `FocusPenSdk`

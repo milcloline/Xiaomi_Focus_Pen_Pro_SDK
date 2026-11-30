@@ -30,7 +30,6 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.net.Uri
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,8 +155,8 @@ class FocusPenSdk(
             userListener.onHoverProximity()
         }
         override fun onSqueeze(down: Boolean) {
-            // dedupeSqueeze=true のときだけ、BLE 経路と KeyEvent 経路の二重配信を抑止する
-            if (down && !deliverSqueeze()) return
+            // 既定は KeyEvent を本体にするため、BLE の fe12 `53` は配信しない
+            if (!SqueezeRouting.fromBle(squeezeSource)) return
             // squeeze 押下は awaitSqueeze と awaitGesture(SQUEEZE) の両方に届ける
             if (down) resumeGesture(Gesture.SQUEEZE)
             _events.tryEmit(PenEvent.Squeeze(down))
@@ -255,7 +254,7 @@ class FocusPenSdk(
             Gesture.fromKeyCode(event.keyCode)
         }
         if (g == null) return null
-        if (g == Gesture.SQUEEZE && !deliverSqueeze()) return null
+        if (g == Gesture.SQUEEZE && !SqueezeRouting.fromKeyEvent(squeezeSource)) return null
         val id = if (scan != null) "scan=0x%02X".format(scan) else "keyCode=0x%02X".format(event.keyCode)
         PenLog.d(TAG, "Gesture: ${g.label} ($id hid=0x%02X)".format(g.hidUsage))
         resumeGesture(g)   // Coroutine API（awaitGesture/awaitSqueeze）へ通知
@@ -298,12 +297,8 @@ class FocusPenSdk(
         get() = PenLog.level
         set(value) { PenLog.level = value }
 
-    /** squeeze の BLE / KeyEvent 二重配信を時間窓で抑止する（既定 false = 実測どおり両方届く） */
-    @Volatile var dedupeSqueeze: Boolean = false
-    /** 二重配信とみなす時間窓 */
-    @Volatile var squeezeDedupeWindowMs: Long = 150
-    private var squeezeDeduper: SqueezeDeduplicator? = null
-    private var squeezeDedupeWindowNanos = -1L
+    /** 押し込みを配信する経路（既定 [SqueezeSource.KEY_EVENT] = BLE の `53` は配信しない） */
+    @Volatile var squeezeSource: SqueezeSource = SqueezeSource.KEY_EVENT
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     /** GATT の接続状態（購読完了で [ConnectionState.READY]） */
@@ -312,16 +307,6 @@ class FocusPenSdk(
     private val _events = MutableSharedFlow<PenEvent>(extraBufferCapacity = 32)
     /** コールバックと同じ内容を Flow で受ける（購読者なしでも drop されないバッファ付き） */
     val events: SharedFlow<PenEvent> = _events.asSharedFlow()
-
-    private fun deliverSqueeze(): Boolean {
-        if (!dedupeSqueeze) return true
-        val window = TimeUnit.MILLISECONDS.toNanos(squeezeDedupeWindowMs)
-        if (squeezeDeduper == null || squeezeDedupeWindowNanos != window) {
-            squeezeDeduper = SqueezeDeduplicator(window)
-            squeezeDedupeWindowNanos = window
-        }
-        return squeezeDeduper!!.allow()
-    }
 
     /**
      * BLE の状態遷移・購読・書き込み直列化・ACK 照合。

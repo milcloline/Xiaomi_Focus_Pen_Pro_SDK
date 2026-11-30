@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -67,7 +68,6 @@ class SampleActivity : Activity() {
         val sdk = FocusPenSdk(this, object : FocusPenSdk.ListenerAdapter() {
             override fun onPenConnected() = log("接続しました（notify 購読完了）")
             override fun onPenDisconnected() = log("切断しました")
-            override fun onSqueeze(down: Boolean) = log(if (down) "押し込み" else "押し込み解除")
             override fun onBattery(levelPercent: Int) = log("バッテリ $levelPercent%")
             override fun onPenError(status: Int, message: String) = log("エラー $status: $message")
         })
@@ -76,6 +76,14 @@ class SampleActivity : Activity() {
         sdk.connectAuto()
         sdk.bindEngine()
         log("ペンを自動発見しています…")
+    }
+
+    // 押し込みは KeyEvent（TouchFilm + フォアグラウンド）を本体にする（既定の squeezeSource）
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        pen?.onKeyEvent(event)?.let { gesture ->
+            if (gesture == FocusPenSdk.Gesture.SQUEEZE) log("押し込み（KeyEvent）")
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

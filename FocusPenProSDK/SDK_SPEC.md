@@ -37,7 +37,7 @@ BLE は `GattTransport` 境界越しに扱うため、実測フレームを再�
 |---|---|---|
 | 押し込み/スワイプ/ダブルタップ | ③ KeyEvent | TouchFilm 有効化＋フォーカス |
 | ホバー近接 | ① fe12 `E2` | BLE 接続のみ（常時） |
-| squeeze 検知（HID 前） | ① fe12 `53` | BLE 接続のみ（常時） |
+| squeeze 検知（HID 前） | ① fe12 `53` | BLE 接続のみ。ただし既定の配信元は KeyEvent（§8 `squeezeSource`） |
 | バッテリ | ① 2A19 | BLE 接続のみ（常時） |
 | 振動 | ① fe11 `5E` | BLE 接続のみ（常時） |
 | ペン設定初期化 | ① fe11 init 20コマンド | BLE 接続のみ |
@@ -245,7 +245,7 @@ fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**�
 
 | 先頭バイト | 形式 | 意味 | Listener |
 |---|---|---|---|
-| `53 01 01` / `53 01 00` | 2B | 押し込み 押下/解放 | `onSqueeze(down)` |
+| `53 01 01` / `53 01 00` | 2B | 押し込み 押下/解放 | `onSqueeze(down)`（`squeezeSource` が `BLE`/`BOTH` のときのみ） |
 | `E2 00` | 2B | ホバー近接（画面接近） | `onHoverProximity()` |
 | `DE 00` | 2B | ジェスチャ検知開始 | `onGestureEvent(0xDE, …)` |
 | `D0 00` | 2B | ジェスチャ実行（スワイプ確定） | `onGestureEvent(0xD0, …)` |
@@ -516,7 +516,15 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` |
 | `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
-| `close()` | 全リソース解放（disconnect + レシーバ解除 + 待機解除 + 書き込みスレッド停止） |
+| `close()` | 全リソース解放（disconnect + レシーバ解除 + 待機解除 + 書き込みスレッド停止）。`AutoCloseable` |
+| `connectionState: StateFlow<ConnectionState>` | GATT 状態（`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`） |
+| `events: SharedFlow<PenEvent>` | コールバックと同内容の型付きイベント |
+| `logLevel` | `NONE`/`ERROR`/`WARN`/`INFO`/`DEBUG`（既定 `WARN`） |
+| `squeezeSource` | 押し込みの配信元。既定 `KEY_EVENT`（KeyEvent のみ。BLE の `53` は捨てる）／`BLE`／`BOTH` |
+
+既定の `squeezeSource = KEY_EVENT` では、押し込みは `onKeyEvent()` の `Gesture.SQUEEZE` として
+1 回だけ届きます（`bindEngine()` の TouchFilm とフォーカスが必要）。背面で受ける場合は
+`squeezeSource = SqueezeSource.BLE`、1.0.0 と同じ両方配信は `BOTH` を指定してください。
 
 ### ジェスチャ
 

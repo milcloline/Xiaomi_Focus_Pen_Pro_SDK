@@ -16,6 +16,7 @@ public final class io/github/milcloline/focuspen/FocusPenSdk : java/lang/AutoClo
 	public static final field FEATURE_TOUCHFILM I
 	public static final field HAPTIC_CLICK B
 	public static final field HAPTIC_MEDIUM B
+	public static final field HAPTIC_SOFT_LONG B
 	public static final field TXN_REGISTER I
 	public static final field TXN_REGISTER_PKG I
 	public static final field TXN_TRIGGER I

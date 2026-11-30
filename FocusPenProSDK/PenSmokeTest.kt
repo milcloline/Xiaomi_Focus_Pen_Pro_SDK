@@ -21,6 +21,9 @@ object PenSmokeTest {
 
     private var pen: FocusPenSdk? = null
 
+    /** 振動パターンプローブ中の id（-1 = プローブ外）。onRawFe12Frame の ACK 記録用 */
+    @Volatile private var probePending: Int = -1
+
     @JvmStatic
     fun start(activity: Activity): FocusPenSdk {
         pen?.let { return it }   // Activity 再生成時にインスタンスを重複させない
@@ -40,9 +43,14 @@ object PenSmokeTest {
                 // ACK 等を観察（間引きなし）
                 val b0 = raw[0].toInt() and 0xFF
                 if (b0 == 0x81) Log.d(TAG, "① version ACK: ${raw.joinToString(" ") { "%02X".format(it) }}")
-                // A項目の実機確認: vibrate(0x5E) の ACK は 0xDE = EVT_GEST_START と衝突する
-                if (b0 == 0xDE || b0 == 0xD0) {
-                    Log.d(TAG, "① raw fe12 ${"%02X".format(b0)}: ${raw.joinToString(" ") { "%02X".format(it) }}")
+                // ⑦ プローブ: 5E の期待 ACK（DE）を待ち受けて記録
+                if (b0 == 0xDE && probePending >= 0) {
+                    Log.d(TAG, "⑦ probe#$probePending → ACK %s".format(
+                        raw.joinToString(" ") { "%02X".format(it) }))
+                    probePending = -1
+                }
+                if (b0 == 0xD0) {
+                    Log.d(TAG, "① raw fe12 D0: ${raw.joinToString(" ") { "%02X".format(it) }}")
                 }
             }
             override fun onGestureEvent(code: Int, payload: ByteArray) {
@@ -69,15 +77,28 @@ object PenSmokeTest {
         }
         sdk.bindEngine()           // ②: PencilEngine
 
-        // A項目の実機確認: vibrate 直後に onGestureEvent(0xDE) が誤発火するか
-        // （0x5E の ACK 規則上は 0xDE が返る。EVT_GEST_START と同バイト）
+        // ⑦ 挨動パターン確認テスト（実機体感済みの 3 パターンを順に送信）。
+        //    HAPTIC_CLICK(0x03)=強い短い / HAPTIC_MEDIUM(0x04)=弱い長め /
+        //    HAPTIC_SOFT_LONG(0x05)=弱い長め。他は ACK が返っても無反応。
         val h = android.os.Handler(android.os.Looper.getMainLooper())
-        repeat(3) { i ->
+        val haptics = listOf(
+            "HAPTIC_CLICK(0x03)" to byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte()),
+            "HAPTIC_MEDIUM(0x04)" to byteArrayOf(0x5E, 0x02, 0x04, 0x80.toByte()),
+            "HAPTIC_SOFT_LONG(0x05)" to byteArrayOf(0x5E, 0x02, 0x05, 0x80.toByte()),
+        )
+        haptics.forEachIndexed { idx, (label, frame) ->
+            val at = 25_000L + idx * 4_000L
             h.postDelayed({
-                Log.d(TAG, "① vibrate(#$i) 送信 →")
-                val ok = sdk.vibrate(FocusPenSdk.HAPTIC_CLICK)
-                Log.d(TAG, "① vibrate(#$i) accepted=$ok")
-            }, 5_000L + i * 2_500L)
+                probePending = idx
+                val ok = sdk.sendRawCommand(frame)
+                Log.d(TAG, "⑦ HAPTIC[$idx] $label write=$ok")
+            }, at)
+            h.postDelayed({
+                if (probePending == idx) {
+                    Log.d(TAG, "⑦ HAPTIC[$idx] $label → ACK なし")
+                    probePending = -1
+                }
+            }, at + 1_500L)
         }
 
         // ④: フォアグラウンドサービス（背面受信テンプレート）を起動

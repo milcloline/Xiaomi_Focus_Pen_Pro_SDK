@@ -494,6 +494,12 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
   実験以外で ON にしないこと
 - 同一 PID からの再登録は拒否されるため、`bindEngine()` の再実行はプロセス再起動を
   挟むか `engineUnregister()` → （PIDが同じなので）再登録は不可。実質 1 回/プロセス
+- **`disconnect()`（engineUnbind）では client record が消えない**（2026-11-30 実測）:
+  同一 PID で unbind → 再 bindEngine すると、再登録なしで
+  `PencilEngine_TouchFilm: Client <pid> request touch film = true`（W: has been set enabled）
+  が返りトグルは成功（0）。よって **`disconnect()` は意図的に `engineUnregister()` を
+  呼ばない**（呼ぶと同一 PID の再登録拒否でエンジンが死ぬリスクを作る）。
+  サーバ再起動などで record が失われた場合（トグル -1）は SDK が 1 回だけ再登録する
 - ダブルタップのみ TouchFilm OFF でも届く（システムの「スタイラスダブルタップ」設定管理）
 
 ---

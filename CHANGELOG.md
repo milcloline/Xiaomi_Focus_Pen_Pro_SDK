@@ -7,6 +7,9 @@
   (measured 20/20 on real hardware) instead of succeeding with a single ACK. Firmware
   that does not ACK every command would make `startUp()` always return `false`; in that
   case use `connect()` + `runInitSequence()` and judge `onInitComplete` yourself.
+- `KeyEvent#getScanCode()` is a public framework API, so the SDK calls it directly instead
+  of looking it up by reflection. No behaviour change on normal devices: unknown scan
+  codes are ignored (never mapped through the vendor keyCode).
 
 ### Fixed
 - `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.

@@ -19,5 +19,5 @@
     public *;
 }
 
-# No rule is needed for KeyEvent#getScanCode(). It is a framework method read
-# through reflection by name, and android.jar is never shrunk or renamed.
+# No rule is needed for KeyEvent#getScanCode(): the SDK calls it directly (public API
+# since API 9) and framework methods in android.jar are never shrunk or renamed.

@@ -213,14 +213,15 @@ class FocusPenSdk(
 
             fun fromScanCode(scan: Int): Gesture? = byScan[scan]
 
-            /** `getScanCode()` が使えない環境向けのフォールバック（ベンダー KeyLayout 依存） */
+            /** ベンダー KeyLayout 依存のフォールバック（通常は [fromScanCode] を使う） */
             fun fromKeyCode(keyCode: Int): Gesture? = byKeyCode[keyCode]
         }
     }
 
     /**
      * Activity.dispatchKeyEvent から呼ぶ。
-     * getScanCode() は非公開 API のためリフレクションで取得する。
+     * 判定は公開 API `KeyEvent#getScanCode()` のスキャンコードのみで行う
+     * （ベンダー KeyLayout に依存する keyCode は使わない）。
      *
      * ★前提: [bindEngine] 済み（TouchFilm 有効化）かつ自アプリがフォーカスを持つこと。
      *   ただしダブルタップ(F19)のみ TouchFilm 無関係に届く。
@@ -229,32 +230,12 @@ class FocusPenSdk(
      */
     fun onKeyEvent(event: KeyEvent): Gesture? {
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return null
-        // リフレクション探索は 1 度だけ（旧実装はキーイベントごとに getMethod を呼んでいた）
-        val getter = scanCodeGetter
-        val scan: Int? = if (getter != null) {
-            try {
-                getter.invoke(event) as? Int
-            } catch (t: Throwable) {
-                null   // getScanCode() 自体が使えない端末
-            }
-        } else null
-
-        val g: Gesture? = if (scan != null) {
-            // スキャンコードが取得できた場合はそれだけで判定する。
-            // （未知のスキャンコードを keyCode で拾うと通常キーをペン扱いしてしまう）
-            Gesture.fromScanCode(scan)
-        } else {
-            // getScanCode() 自体が使えない場合のみ keyCode へフォールバック（ベンダー KeyLayout 依存）
-            if (!scanCodeFallbackLogged) {
-                scanCodeFallbackLogged = true
-                PenLog.w(TAG, "getScanCode() を取得できないため keyCode で判定します（ベンダー KeyLayout 依存）")
-            }
-            Gesture.fromKeyCode(event.keyCode)
-        }
-        if (g == null) return null
+        // スキャンコードだけで判定する。未知のキーを keyCode で拾うと
+        // 通常キーをペン扱いしてしまうため、フォールバックは行わない。
+        val scan = event.scanCode
+        val g = Gesture.fromScanCode(scan) ?: return null
         if (g == Gesture.SQUEEZE && !SqueezeRouting.fromKeyEvent(squeezeSource)) return null
-        val id = if (scan != null) "scan=0x%02X".format(scan) else "keyCode=0x%02X".format(event.keyCode)
-        PenLog.d(TAG, "Gesture: ${g.label} ($id hid=0x%02X)".format(g.hidUsage))
+        PenLog.d(TAG, "Gesture: ${g.label} (scan=0x%02X hid=0x%02X)".format(scan, g.hidUsage))
         resumeGesture(g)   // Coroutine API（awaitGesture/awaitSqueeze）へ通知
         _events.tryEmit(PenEvent.GestureReceived(g))   // Flow にも KeyEvent 由来を流す
         return g
@@ -273,11 +254,6 @@ class FocusPenSdk(
     @Volatile private var closed = false
     /** すべての fe12 フレームを [Listener.onRawFe12Frame] に流すか（既定 true・IMU 50Hz では重い） */
     @Volatile var emitRawFrames: Boolean = true
-    /** 非公開 API `KeyEvent#getScanCode()` を 1 度だけ解決して使い回す */
-    private val scanCodeGetter: java.lang.reflect.Method? by lazy {
-        try { KeyEvent::class.java.getMethod("getScanCode") } catch (t: Throwable) { null }
-    }
-    private var scanCodeFallbackLogged = false
 
     // ---- Coroutine API: 待ち合わせリスト（resume 後はすぐ掃除される） ----
     private val waitConnected = CopyOnWriteArrayList<CancellableContinuation<Boolean>>()

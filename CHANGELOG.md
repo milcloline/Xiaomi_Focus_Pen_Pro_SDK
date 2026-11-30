@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.
+  Reconnection requires an explicit `connect()` call (this also covers `close()`).
+
 ## 1.1.0
 
 ### Added

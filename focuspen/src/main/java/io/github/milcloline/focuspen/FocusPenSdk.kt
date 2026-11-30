@@ -390,6 +390,8 @@ class FocusPenSdk(
     // ---- 自動リカバリ / エラー通知 ----
     /** Bluetooth OFF→ON 後に自動で再接続し、init 済みなら init も再生する（既定 true） */
     var autoRecovery: Boolean = true
+    /** ホストが [disconnect] で明示切断したか（BT 復帰時の自動再接続を止めるためのフラグ） */
+    @Volatile private var userDisconnected = false
     private var lastAddress: String? = null
     private var initWasRun = false
     private var btReceiverRegistered = false
@@ -418,6 +420,7 @@ class FocusPenSdk(
             main.post { listener.onPenError(-1, "bad address: $address") }
             return
         }
+        userDisconnected = false   // 明示的な再接続 → autoRecovery を有効に戻す
         // 既存の接続は明示的に切る（close だけだと onPenDisconnected が来ない）
         link.disconnect()
         lastAddress = address
@@ -439,7 +442,14 @@ class FocusPenSdk(
         }
     }
 
+    /**
+     * 明示的に切断する（engineUnbind + GATT 切断）。
+     *
+     * ★明示切断後は [autoRecovery] による再接続を行わない。再開は [connect]。
+     *   （[close] もこのメソッドを呼ぶため、close 後の BT 復帰で勝手に繋がることもない）
+     */
     fun disconnect() {
+        userDisconnected = true
         engineUnbind()
         link.disconnect()
     }
@@ -494,6 +504,7 @@ class FocusPenSdk(
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
                 BluetoothAdapter.STATE_ON -> {
                     if (!autoRecovery) return
+                    if (userDisconnected) return   // 明示切断後は勝手に繋ぎ直さない
                     val addr = lastAddress ?: return
                     if (link.isReady) return
                     PenLog.i(TAG, "BT ON → 再接続 $addr（1.2秒後）")

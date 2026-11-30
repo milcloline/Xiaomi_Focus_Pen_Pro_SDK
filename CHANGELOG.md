@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+- **Breaking-ish:** `startUp()` now requires **all** init commands to be ACKed
+  (measured 20/20 on real hardware) instead of succeeding with a single ACK. Firmware
+  that does not ACK every command would make `startUp()` always return `false`; in that
+  case use `connect()` + `runInitSequence()` and judge `onInitComplete` yourself.
+
 ### Fixed
 - `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.
   Reconnection requires an explicit `connect()` call (this also covers `close()`).

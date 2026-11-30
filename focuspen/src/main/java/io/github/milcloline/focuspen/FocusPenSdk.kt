@@ -852,7 +852,12 @@ class FocusPenSdk(
         PenLog.i(TAG, "startUp: connected ${dev.address}")
         if (!initWasRun) {
             val res = runInit(remain()) ?: return false
-            if (res.first == 0) return false
+            if (res.first < res.second) {
+                // 実機では 20/20 が確認済み。ACK を欠くなら初期化失敗として扱う。
+                // ※ACK を返さないファームでは常に false になる点に注意。
+                PenLog.w(TAG, "startUp: init ${res.first}/${res.second}")
+                return false
+            }
             PenLog.i(TAG, "startUp: init ${res.first}/${res.second}")
         }
         bindEngine()

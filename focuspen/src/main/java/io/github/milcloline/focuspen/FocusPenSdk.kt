@@ -1173,8 +1173,19 @@ class FocusPenSdk(
                     engineRegistered = engineRegister(cb, appCtx.packageName)
                     if (!engineRegistered) PenLog.w(TAG, "engineRegister 拒否（同一 PID の再登録は不可）")
                 }
-                val film = engineSetFeature(FEATURE_TOUCHFILM, true)   // ジェスチャ配送スイッチ
-                val posture = engineSetFeature(FEATURE_POSTURE, true)  // IMU 姿勢
+                var film = engineSetFeature(FEATURE_TOUCHFILM, true)   // ジェスチャ配送スイッチ
+                var posture = engineSetFeature(FEATURE_POSTURE, true)  // IMU 姿勢
+                if (film == -1 || posture == -1) {
+                    // triggerFunction の -1 は「未登録」。サーバ側再起動などで client record が
+                    // 失われている可能性があるため、engineRegistered が true でも
+                    // 1 回だけ再登録してからトグルし直す（二重登録にはならない）。
+                    PenLog.w(TAG, "engine 未登録（touchFilm=$film posture=$posture）→ 再登録を 1 回試行")
+                    if (engineRegister(cb, appCtx.packageName)) {
+                        engineRegistered = true
+                        film = engineSetFeature(FEATURE_TOUCHFILM, true)
+                        posture = engineSetFeature(FEATURE_POSTURE, true)
+                    }
+                }
                 if (film == 0 && posture == 0) {
                     engineReady = true
                     main.post { listener.onEngineBound() }

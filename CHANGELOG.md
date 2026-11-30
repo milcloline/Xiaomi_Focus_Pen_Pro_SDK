@@ -38,6 +38,9 @@
   progress (`CONNECTING`/`DISCOVERING`/`SUBSCRIBING` with the same address), and the
   Bluetooth ON recovery path uses the same guard — the two no longer race each other
   into a double `disconnect()`/`connect()`.
+- PencilEngine rebinding: if the feature toggles return `-1` (unregistered — e.g. the
+  server restarted and dropped the client record), the SDK now re-registers once and
+  toggles again instead of failing the bind.
 
 ## 1.1.0
 

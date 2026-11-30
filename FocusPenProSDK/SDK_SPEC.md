@@ -1,6 +1,6 @@
 # Xiaomi Focus Pen Pro SDK 仕様書
 
-**対象**: `app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt`（1ファイル完結）
+**対象**: `focuspen/src/main/java/io/github/milcloline/focuspen/FocusPenSdk.kt`（`:focuspen` ライブラリモジュール）
 **検証環境**: Xiaomi `piano_global`（25091RP04G）/ Android 16（API 36）/ HyperOS
 **検証日**: 2026-11-27〜28（すべての数値は実機測定値）
 
@@ -47,48 +47,65 @@ Xiaomi Focus Pen Pro を root 不要・Miui SDK 不要・Mi Canvas 不要で扱�
 
 ### 2-1. Gradle
 
-```kotlin
-// build.gradle (root)
-plugins {
-    id 'com.android.application' version '8.1.4' apply false
-    id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
-}
+SDK は Android ライブラリモジュール `:focuspen`（パッケージ `io.github.milcloline.focuspen`）として
+配布する。AIDL・library Manifest・consumer ProGuard ルールは AAR に同梱される。
+
+**このリポジトリから使う場合**
+
+```groovy
+// settings.gradle
+include ':focuspen'
 
 // app/build.gradle
-plugins {
-    id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
-}
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-    kotlinOptions { jvmTarget = '17' }
+dependencies {
+    implementation project(':focuspen')
 }
 ```
 
+**AAR / ローカル Maven として使う場合**
+
+```bash
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.0.0
+```
+
+```groovy
+repositories { mavenLocal() }
+dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
+```
+
+`focuspen/build/outputs/aar/focuspen-release.aar` を `libs/` に置いて
+`implementation files('libs/focuspen-release.aar')` としてもよい。
+
+- SDK は `kotlinx-coroutines-android` を implementation 依存に持つ（POM では runtime スコープ）。
+  呼び出し側で `launch` / `runBlocking` する場合はホスト側にも同依存を追加する
+- リリースビルド用の R8/ProGuard ルール（`consumer-rules.pro`）は AAR に同梱され、
+  利用側アプリのビルドに自動適用される
+
 ### 2-2. AndroidManifest.xml
 
-```xml
-<!-- API 31+ -->
-<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-<!-- 〜API 30 -->
-<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+ライブラリの Manifest が Manifest Merger 経由で以下を利用側アプリへマージする。
 
-<!-- PencilEngine バインドのためのパッケージ可視性（Android 11+） -->
+```xml
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
 <queries>
     <package android:name="com.xiaomi.touchservice"/>
 </queries>
 ```
 
-> ※ `BLUETOOTH_CONNECT` は**実行時パーミッション**。ホストアプリ側で
-> `requestPermissions()` 等の要求処理が必要（SDK 内では要求しない）。
-> 位置情報権限は不要（スキャンせず MAC 直指定で `connectGatt` するため）。
+- `BLUETOOTH_CONNECT` は**実行時パーミッション**。ホストアプリ側で `requestPermissions()` 等の
+  要求処理が必要（SDK 内では要求しない）
+- BLE スキャン（`connectAuto()` の④）を使う場合のみ、ホスト側で追加する:
 
-### 2-3. AIDL（コールバック用）
+```xml
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation"/>
+```
 
-`app/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl`:
+### 2-3. AIDL（AAR に同梱）
+
+`focuspen/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl`:
 
 ```aidl
 package com.xiaomi.touchservice.pencilengine;
@@ -98,31 +115,20 @@ interface IPencilEngineCallback {
 ```
 
 生成される `IPencilEngineCallback.Stub` の Binder descriptor
-（`com.xiaomi.touchservice.pencilengine.IPencilEngineCallback`）が実機の
-サーバ側実装と完全一致するため、そのままコールバックとして登録できる。
-※ 実測では Kotlin から `Binder.onTransact`（protected）を override できない
-   環境問題があったため、AIDL 生成 Stub を使う構成としている。
+（`com.xiaomi.touchservice.pencilengine.IPencilEngineCallback`）が実機のサーバ側実装と一致するため、
+そのままコールバックとして登録できる。ライブラリ側で `buildFeatures { aidl true }` を有効にしてあるため、
+利用側での AIDL 設定は不要。
 
 **★AIDL の `package com.xiaomi.touchservice.pencilengine;` は「絶対に変更禁止」**
-（これはシステム側 interface の descriptor＝プロトコルの一部。変えると
-`DESCRIPTOR` がズレて callback が成立しない）。ディレクトリ構成
-`aidl/com/xiaomi/touchservice/pencilengine/` もそのまま配置すること。
+（システム側 interface の descriptor＝プロトコルの一部）。
 
-### 2-4. ファイル配置と `package` の書き換え
+### 2-4. パッケージ名
 
-| ファイル | 移植時の扱い |
-|---|---|
-| `FocusPenSdk.kt` | **先頭の `package com.example.penkeylogger` を自アプリのパッケージに書き換える（これだけ）**。SDK は他ファイルを一切参照しない自己完結のため、この1行以外の変更は不要（エンジン側 AIDL は FQN 直書きなので import 調整も不要） |
-| `PenSmokeTest.kt` / `FocusPenService.kt` | 雛形。使うなら **2つを同一パッケージに統一**して配置（互いに参照し合う: `FocusPenService` → `PenSmokeTest.sdk()`）。不要なら削除してよい |
-| `aidl/com/xiaomi/.../IPencilEngineCallback.aidl` | **package ともディレクトリともに変更禁止**（§2-3 参照） |
-| `AndroidManifest.example.xml` の断片 | `<service android:name=".FocusPenService">` の `.` は **applicationId の先頭**を指す相対名。package 書き換え後もそのまま動く |
-
-- `package` と `applicationId` は別物。`applicationId`（Play ストア上の ID）と
-  **一致させる必要はなく**、アプリ内で一意なパッケージ名であれば何でもよい
-- ファイルの置き場所は慣習として `src/main/java/<package のパス>/` に合わせる
-  （Kotlin は場所と package の一致を強制しない）
-- 例: `package com.yourcompany.pen` にするなら
-  `app/src/main/java/com/yourcompany/pen/FocusPenSdk.kt`
+- SDK 本体のパッケージは `io.github.milcloline.focuspen`（AAR の namespace と一致）
+- `applicationId` とは独立。一致させる必要はない
+- `FocusPenProSDK/` のサンプルは `com.example.penkeylogger`。アプリへコピーする場合は
+  `import io.github.milcloline.focuspen.FocusPenSdk` を追加する
+- AIDL のパッケージだけは変更しない（§2-3）
 
 ---
 

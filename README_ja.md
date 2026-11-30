@@ -119,33 +119,49 @@ git clone https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK
 
 ### SDK を取り込む
 
-SDK 本体は単一ファイル完結です。次の 2 ファイルを自分のプロジェクトにコピーしてください。
+SDK は Android ライブラリモジュール（`:focuspen`、パッケージ `io.github.milcloline.focuspen`）として
+配布します。コールバック用 AIDL・ライブラリ Manifest の権限・consumer ProGuard ルールは AAR に
+同梱されるため、ファイルを手でコピーする必要はありません。
 
-```
-FocusPenProSDK/FocusPenSdk.kt                              ← SDK 本体（561 行）
-FocusPenProSDK/aidl/com/xiaomi/touchservice/pencilengine/
-    IPencilEngineCallback.aidl                              ← コールバック用 AIDL
-```
-
-`app/build.gradle` への設定例:
+**A. このリポジトリから使う**
 
 ```groovy
-android {
-    buildFeatures {
-        buildConfig true
-        aidl true          // AGP 8 では明示指定が必要
-    }
+// settings.gradle
+include ':focuspen'
+```
+
+```groovy
+// app/build.gradle
+dependencies {
+    implementation project(':focuspen')
 }
 ```
 
-`AndroidManifest.xml` への設定例:
+**B. ローカル Maven / AAR として使う**
+
+```bash
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.0.0
+```
+
+```groovy
+repositories { mavenLocal() }
+dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
+```
+
+`focuspen/build/outputs/aar/focuspen-release.aar` を `libs/` に置き
+`implementation files('libs/focuspen-release.aar')` としても使えます。
+
+ライブラリの Manifest が `BLUETOOTH` / `BLUETOOTH_ADMIN` / `BLUETOOTH_CONNECT` と
+`com.xiaomi.touchservice` の `<queries>` をアプリへマージするため、Manifest の追記は不要です。
+BLE スキャン（`connectAuto()` の④）を使う場合のみ、次を追加してください。
 
 ```xml
-<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-<queries>
-    <package android:name="com.xiaomi.touchservice"/>
-</queries>
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation" />
 ```
+
+`BLUETOOTH_CONNECT` は**実行時パーミッション**です。ホストアプリ側で要求してください
+（SDK は `missingPermissions()` を返すだけです）。
 
 ---
 
@@ -204,28 +220,23 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## SDK ファイルの正本について
 
-同じファイルが 2 か所に存在します。**正本は `FocusPenProSDK/` 配下**です。
-`app/` 内のものは、検証アプリに取り込んで実行するためのコピーで、現在は正本と完全一致しています。
+SDK 本体・AIDL・consumer ProGuard ルールは **`:focuspen` ライブラリモジュール
+（`focuspen/src/main/…`）だけ**に存在します。同期が必要なコピーはありません。
 
-| 正本（`FocusPenProSDK/`） | コピー（`app/src/main/java/...` など） |
-|---|---|
-| `FocusPenSdk.kt` | `app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt` |
-| `PenSmokeTest.kt` | `app/src/main/java/com/example/penkeylogger/PenSmokeTest.kt` |
-| `aidl/.../IPencilEngineCallback.aidl` | `app/src/main/aidl/.../IPencilEngineCallback.aidl` |
-
-正本を変更したときは、次のコマンドでコピーへ反映してください:
+`FocusPenProSDK/` には配布用サンプル（`PenSmokeTest.kt` / `FocusPenService.kt`）、仕様書、
+Manifest の例を置いています。検証アプリはこの 2 サンプルのコピーを使い、CI が一致を検査します。
 
 ```bash
-cd Xiaomi_Focus_Pen_Pro_SDK
-cp FocusPenProSDK/FocusPenSdk.kt \
-   app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt
+./scripts/check-sdk-sync.sh   # FocusPenProSDK/ のサンプル == app/ 側コピー
+```
+
+サンプルを編集したらコピーしてください。
+
+```bash
 cp FocusPenProSDK/PenSmokeTest.kt \
    app/src/main/java/com/example/penkeylogger/PenSmokeTest.kt
-cp FocusPenProSDK/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl \
-   app/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl
-
-# 差分が出ないことの確認
-diff FocusPenProSDK/FocusPenSdk.kt app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt
+cp FocusPenProSDK/FocusPenService.kt \
+   app/src/main/java/com/example/penkeylogger/FocusPenService.kt
 ```
 
 ---
@@ -267,15 +278,14 @@ class MyActivity : Activity() {
 最小の実行例として [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt)
 （SDK 呼び出し 20 行のみのハーネス）が同梱されています。
 
-### 持ち出し（移植）時のパッケージ書き換え
+### パッケージ名
 
-| ファイル | 扱い |
-|---|---|
-| `FocusPenSdk.kt` | 先頭の `package com.example.penkeylogger` を**自アプリのパッケージに変える（これだけ）**。SDK は他ファイルを参照しない自己完結なので、これ以外の変更は不要 |
-| `PenSmokeTest.kt` / `FocusPenService.kt` | 雛形。使うなら同一パッケージに統一（互いに参照し合う）。不要なら削除可 |
-| `aidl/…/IPencilEngineCallback.aidl` | **package・ディレクトリとも変更禁止**（Binder descriptor がプロトコルの一部） |
-
-`package` と `applicationId` は別物で一致不要です（詳細は SDK_SPEC §2-4）。
+- SDK 本体のパッケージは `io.github.milcloline.focuspen`（AAR の namespace と一致）
+- `applicationId` とは独立で、一致させる必要はありません
+- AIDL の `com.xiaomi.touchservice.pencilengine` は**絶対に変更しません**
+  （システムサービスとの Binder descriptor そのものです）
+- `FocusPenProSDK/` のサンプルは `com.example.penkeylogger` にあります。アプリへコピーする
+  場合は `import io.github.milcloline.focuspen.FocusPenSdk` を追加してください
 
 ---
 
@@ -338,42 +348,27 @@ class MyActivity : Activity() {
 
 ```
 .
-├── FocusPenProSDK/                     ← SDK 配布物
-│   ├── FocusPenSdk.kt                  ← SDK 本体（単一ファイル完結）
-│   ├── PenSmokeTest.kt                 ← 最小実行例（スモークテスト）
-│   ├── FocusPenService.kt              ← フォアグラウンドサービス雛形（背面受信）
-│   ├── AndroidManifest.example.xml     ← 追記すべき Manifest の断片
-│   ├── SDK_SPEC.md                     ← 仕様書（プロトコル・実測値）
-│   └── aidl/com/xiaomi/touchservice/pencilengine/
-│       └── IPencilEngineCallback.aidl
-├── README.md
-├── README_ja.md
-├── LICENSE                            ← MIT
+├── focuspen/                           ← SDK ライブラリモジュール（AAR）
+│   ├── build.gradle                    ← namespace / publishing（io.github.milcloline:focuspen:1.0.0）
+│   ├── consumer-rules.pro              ← 利用側アプリに適用される R8 ルール
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml     ← 権限と <queries> をホストへマージ
+│       │   ├── aidl/…/IPencilEngineCallback.aidl
+│       │   └── java/io/github/milcloline/focuspen/FocusPenSdk.kt   ← SDK 本体
+│       └── test/…/FocusPenSdkProtocolTest.kt                      ← JVM ユニットテスト
+├── FocusPenProSDK/                     ← サンプル + 仕様書
+│   ├── PenSmokeTest.kt                 ← 最小実行例
+│   ├── FocusPenService.kt              ← フォアグラウンドサービス雛形
+│   ├── AndroidManifest.example.xml
+│   └── SDK_SPEC.md
 ├── app/                                ← 検証用デバッグアプリ
-│   ├── build.gradle
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── aidl/                       ← AIDL ファイル
-│       │   ├── com/xiaomi/touchservice/pencilengine/
-│       │   │   ├── IPencilEngineCallback.aidl
-│       │   │   └── IPencilUserServiceCallback.aidl
-│       │   └── moe/shizuku/priv/api/
-│       │       ├── IPencilUserService.aidl
-│       │       └── IPencilUserServiceCallback.aidl
-│       └── java/com/example/penkeylogger/
-│           ├── FocusPenSdk.kt          ← 正本のコピー（下記「SDK ファイルの正本について」参照）
-│           ├── PenSmokeTest.kt
-│           ├── MainActivity.java       ← Java プロトタイプ
-│           ├── PencilUserService.java
-│           └── XiaomiFocusPenBridge.java
-├── gradlew                             ← Gradle ラッパー（Gradle 8.5）
-├── gradle/wrapper/
-│   ├── gradle-wrapper.jar
-│   └── gradle-wrapper.properties
-├── build.gradle
-├── gradle.properties
-├── settings.gradle
-└── .gitignore
+│   └── src/main/…
+├── scripts/check-sdk-sync.sh
+├── .github/workflows/ci.yml
+├── README.md / README_ja.md
+├── LICENSE
+└── gradlew …
 ```
 
 ---

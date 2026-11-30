@@ -1,4 +1,4 @@
-package com.example.penkeylogger
+package io.github.milcloline.focuspen
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

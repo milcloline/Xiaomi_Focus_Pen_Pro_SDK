@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ペン（BLE）接続に必要な権限。Manifest Merger で利用側アプリにマージされる -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!--
+      BLE スキャン（connectAuto の最終手段）を使う場合のみ、利用側で追加する:
+        <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+            android:usesPermissionFlags="neverForLocation" />
+    -->
+
+    <!-- PencilEngine (com.xiaomi.touchservice) へのバインドに必須（Android 11+ の可視性） -->
+    <queries>
+        <package android:name="com.xiaomi.touchservice" />
+    </queries>
+</manifest>

@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'maven-publish'
+}
+
+android {
+    namespace 'io.github.milcloline.focuspen'
+    compileSdk 34
+    // app モジュールと同じ理由で固定（AGP 既定の 33.0.1 はこのホストで動かない）
+    buildToolsVersion '34.0.0'
+
+    defaultConfig {
+        minSdk 26
+        // 利用側アプリのリリースビルドに自動適用される R8/ProGuard ルール
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    buildFeatures {
+        // IPencilEngineCallback.aidl を AAR に同梱する（利用側でのコピー不要）
+        aidl true
+    }
+
+    publishing {
+        singleVariant('release') {
+            withSourcesJar()
+        }
+    }
+}
+
+dependencies {
+    // FocusPenSdk の suspend 関数が suspendCancellableCoroutine を使うため。
+    // 呼び出し側で launch / runBlocking する場合は kotlinx-coroutines を追加する
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            release(MavenPublication) {
+                from components.release
+                groupId = 'io.github.milcloline'
+                artifactId = 'focuspen'
+                version = '1.0.0'
+            }
+        }
+    }
+}

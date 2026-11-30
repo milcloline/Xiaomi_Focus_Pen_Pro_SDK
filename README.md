@@ -123,33 +123,49 @@ git clone https://github.com/milcloline/Xiaomi_Focus_Pen_Pro_SDK
 
 ### Embedding the SDK
 
-The SDK is a single file. Copy these two files into your project:
+The SDK ships as an Android library module (`:focuspen`, package
+`io.github.milcloline.focuspen`). The callback AIDL, the library manifest permissions and the
+consumer ProGuard rules are packaged inside the AAR, so nothing has to be copied by hand.
 
-```
-FocusPenProSDK/FocusPenSdk.kt                              ← the SDK (561 lines)
-FocusPenProSDK/aidl/com/xiaomi/touchservice/pencilengine/
-    IPencilEngineCallback.aidl                              ← callback AIDL
-```
-
-Example `app/build.gradle`:
+**Option A — build from this repo**
 
 ```groovy
-android {
-    buildFeatures {
-        buildConfig true
-        aidl true          // required explicitly with AGP 8
-    }
+// settings.gradle
+include ':focuspen'
+```
+
+```groovy
+// app/build.gradle
+dependencies {
+    implementation project(':focuspen')
 }
 ```
 
-Example `AndroidManifest.xml`:
+**Option B — local Maven or a raw AAR**
+
+```bash
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.0.0
+```
+
+```groovy
+repositories { mavenLocal() }
+dependencies { implementation 'io.github.milcloline:focuspen:1.0.0' }
+```
+
+Or copy `focuspen/build/outputs/aar/focuspen-release.aar` into `libs/` and use
+`implementation files('libs/focuspen-release.aar')`.
+
+The library manifest merges `BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT` and the
+`<queries>` entry for `com.xiaomi.touchservice` into your app, so no manifest edit is needed.
+Only if you use the BLE-scan fallback (`connectAuto()` path ④) add:
 
 ```xml
-<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-<queries>
-    <package android:name="com.xiaomi.touchservice"/>
-</queries>
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation" />
 ```
+
+`BLUETOOTH_CONNECT` is a **runtime** permission: request it from the host app
+(the SDK only reports `missingPermissions()`).
 
 ---
 
@@ -208,29 +224,24 @@ with the BLE address of your own pen.
 
 ## Which copy is the source of truth
 
-The same files exist in two places. **`FocusPenProSDK/` is the source of truth**; the copies
-inside `app/` exist only so the verification app can compile and run them, and are currently
-byte-identical to the originals.
+The SDK, its AIDL and the consumer ProGuard rules live **only** in the `:focuspen` library
+module (`focuspen/src/main/…`). There is no second copy to keep in sync.
 
-| Source of truth (`FocusPenProSDK/`) | Copy (under `app/src/main/…`) |
-|---|---|
-| `FocusPenSdk.kt` | `app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt` |
-| `PenSmokeTest.kt` | `app/src/main/java/com/example/penkeylogger/PenSmokeTest.kt` |
-| `aidl/.../IPencilEngineCallback.aidl` | `app/src/main/aidl/.../IPencilEngineCallback.aidl` |
-
-After editing the source of truth, propagate it with:
+`FocusPenProSDK/` holds the distribution samples (`PenSmokeTest.kt`, `FocusPenService.kt`),
+the specification and the manifest example. The verification app uses copies of the two
+samples, and CI verifies they are identical:
 
 ```bash
-cd Xiaomi_Focus_Pen_Pro_SDK
-cp FocusPenProSDK/FocusPenSdk.kt \
-   app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt
+./scripts/check-sdk-sync.sh   # FocusPenProSDK/ samples == app/ copies
+```
+
+After editing a sample, copy it over:
+
+```bash
 cp FocusPenProSDK/PenSmokeTest.kt \
    app/src/main/java/com/example/penkeylogger/PenSmokeTest.kt
-cp FocusPenProSDK/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl \
-   app/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl
-
-# confirm there is no drift
-diff FocusPenProSDK/FocusPenSdk.kt app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt
+cp FocusPenProSDK/FocusPenService.kt \
+   app/src/main/java/com/example/penkeylogger/FocusPenService.kt
 ```
 
 ---
@@ -273,16 +284,14 @@ A minimal runnable example ships as
 [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt)
 (a harness consisting of ~20 lines of SDK calls only).
 
-### Changing the `package` when porting
+### Package names
 
-| File | What to do |
-|---|---|
-| `FocusPenSdk.kt` | Replace the leading `package com.example.penkeylogger` with **your app's package — that's the only edit needed**. The SDK is self-contained (references no other file in this repo) |
-| `PenSmokeTest.kt` / `FocusPenService.kt` | Templates. If you keep them, put them in the **same package as each other** (they reference one another). Safe to delete otherwise |
-| `aidl/…/IPencilEngineCallback.aidl` | **Never change its package or directory** (the Binder descriptor is part of the protocol) |
-
-`package` and `applicationId` are independent — they do **not** have to match
-(details in SDK_SPEC §2-4).
+- The library package is `io.github.milcloline.focuspen` (same as the AAR namespace).
+- `applicationId` is independent — they do **not** have to match.
+- The AIDL package `com.xiaomi.touchservice.pencilengine` is **never** changed: it is the
+  Binder descriptor of the system service.
+- The samples in `FocusPenProSDK/` live in `com.example.penkeylogger`; when you copy them
+  into an app, add `import io.github.milcloline.focuspen.FocusPenSdk`.
 
 ---
 
@@ -345,42 +354,27 @@ A minimal runnable example ships as
 
 ```
 .
-├── FocusPenProSDK/                     ← SDK distribution
-│   ├── FocusPenSdk.kt                  ← the SDK (single file)
-│   ├── PenSmokeTest.kt                 ← minimal runnable example (smoke test)
-│   ├── FocusPenService.kt              ← foreground-service template (background rx)
-│   ├── AndroidManifest.example.xml     ← manifest snippet to copy
-│   ├── SDK_SPEC.md                     ← specification (protocol, measured values)
-│   └── aidl/com/xiaomi/touchservice/pencilengine/
-│       └── IPencilEngineCallback.aidl
-├── README.md
-├── README_ja.md
-├── LICENSE                            ← MIT
+├── focuspen/                           ← SDK library module (AAR)
+│   ├── build.gradle                    ← namespace + publishing (io.github.milcloline:focuspen:1.0.0)
+│   ├── consumer-rules.pro              ← R8 rules applied to host apps
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml     ← permissions + <queries> merged into the host
+│       │   ├── aidl/…/IPencilEngineCallback.aidl
+│       │   └── java/io/github/milcloline/focuspen/FocusPenSdk.kt   ← the SDK
+│       └── test/…/FocusPenSdkProtocolTest.kt                      ← JVM unit tests
+├── FocusPenProSDK/                     ← samples + specification
+│   ├── PenSmokeTest.kt                 ← minimal runnable example
+│   ├── FocusPenService.kt              ← foreground-service template
+│   ├── AndroidManifest.example.xml
+│   └── SDK_SPEC.md
 ├── app/                                ← verification / debug app
-│   ├── build.gradle
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── aidl/                       ← AIDL files
-│       │   ├── com/xiaomi/touchservice/pencilengine/
-│       │   │   ├── IPencilEngineCallback.aidl
-│       │   │   └── IPencilUserServiceCallback.aidl
-│       │   └── moe/shizuku/priv/api/
-│       │       ├── IPencilUserService.aidl
-│       │       └── IPencilUserServiceCallback.aidl
-│       └── java/com/example/penkeylogger/
-│           ├── FocusPenSdk.kt          ← copy of the source of truth (see above)
-│           ├── PenSmokeTest.kt
-│           ├── MainActivity.java       ← Java prototype
-│           ├── PencilUserService.java
-│           └── XiaomiFocusPenBridge.java
-├── gradlew                             ← Gradle wrapper (Gradle 8.5)
-├── gradle/wrapper/
-│   ├── gradle-wrapper.jar
-│   └── gradle-wrapper.properties
-├── build.gradle
-├── gradle.properties
-├── settings.gradle
-└── .gitignore
+│   └── src/main/…
+├── scripts/check-sdk-sync.sh
+├── .github/workflows/ci.yml
+├── README.md / README_ja.md
+├── LICENSE
+└── gradlew …
 ```
 
 ---

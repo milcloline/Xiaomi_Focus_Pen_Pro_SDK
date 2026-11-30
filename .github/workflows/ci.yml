@@ -39,6 +39,9 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
+      - name: Build and publish the AAR to mavenLocal
+        run: ./gradlew :focuspen:assembleRelease :focuspen:publishToMavenLocal --no-daemon --console=plain
+
       - name: Upload test report
         if: failure()
         uses: actions/upload-artifact@v4

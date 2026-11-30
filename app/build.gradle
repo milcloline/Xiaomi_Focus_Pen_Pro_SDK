@@ -35,6 +35,9 @@ android {
 }
 
 dependencies {
+    // SDK 本体（AAR としても公開できるライブラリモジュール）
+    implementation project(':focuspen')
+
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
     // Shizuku のクラスが参照する androidx.annotation を classpath に載せる
@@ -43,7 +46,4 @@ dependencies {
     // Coroutine API（FocusPenSdk の suspend 関数）の呼び出しランタイム。
     // 呼び出し側は launch / runBlocking 等で呼ぶ（SDK は suspendCancellableCoroutine を使用）
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4'
-
-    // JVM ユニットテスト（プロトコル定数・判定ロジック）。実機は不要
-    testImplementation 'junit:junit:4.13.2'
 }

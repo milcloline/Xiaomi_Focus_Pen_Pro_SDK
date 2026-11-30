@@ -1,6 +1,6 @@
 @file:Suppress("DEPRECATION")
 
-package com.example.penkeylogger
+package io.github.milcloline.focuspen
 
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter

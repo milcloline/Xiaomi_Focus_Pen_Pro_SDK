@@ -5,11 +5,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# SDK 本体と AIDL は :focuspen モジュールが唯一の実体（コピー検査の対象外）。
+# ここでは FocusPenProSDK/ のサンプルと app/ 側のコピーだけを突き合わせる。
 pairs=(
-  "FocusPenProSDK/FocusPenSdk.kt:app/src/main/java/com/example/penkeylogger/FocusPenSdk.kt"
   "FocusPenProSDK/PenSmokeTest.kt:app/src/main/java/com/example/penkeylogger/PenSmokeTest.kt"
   "FocusPenProSDK/FocusPenService.kt:app/src/main/java/com/example/penkeylogger/FocusPenService.kt"
-  "FocusPenProSDK/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl:app/src/main/aidl/com/xiaomi/touchservice/pencilengine/IPencilEngineCallback.aidl"
 )
 
 failed=0
@@ -35,8 +35,8 @@ done
 
 if [ "$failed" -ne 0 ]; then
   echo "" >&2
-  echo "SDK copies are out of sync. Re-copy the files from FocusPenProSDK/ (see README)." >&2
+  echo "Sample copies are out of sync. Re-copy the files from FocusPenProSDK/ (see README)." >&2
   exit 1
 fi
 
-echo "OK: SDK copies are in sync"
+echo "OK: SDK sample copies are in sync"

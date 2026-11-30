@@ -34,6 +34,10 @@
 - `connectPen()` (and therefore `startUp()`) now tears the BLE link down when the
   connection attempt times out, so a pending `autoConnect=true` connection is not left
   dangling with nobody waiting for it. Plain `connect()` behaviour is unchanged.
+- `connect()` no longer restarts the link while a connection attempt is already in
+  progress (`CONNECTING`/`DISCOVERING`/`SUBSCRIBING` with the same address), and the
+  Bluetooth ON recovery path uses the same guard — the two no longer race each other
+  into a double `disconnect()`/`connect()`.
 
 ## 1.1.0
 

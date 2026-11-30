@@ -401,7 +401,9 @@ class FocusPenSdk(
 
     /** ペンに接続（autoConnect=true で切断後も自動再接続） */
     fun connect(address: String) {
-        if (link.isReady && lastAddress == address) return   // 接続済みなら何もしない
+        // READY だけでなく CONNECTING/DISCOVERING/SUBSCRIBING 中も張り直さない
+        // （進行中の接続を disconnect→connect で潰すと遷移が二重に走る）
+        if (link.state != PenGattLink.State.IDLE && lastAddress == address) return
         closed = false
         // 不正なアドレスを lastAddress に入れると autoRecovery がそれを再試行し続けるため先に検証する
         if (!BluetoothAdapter.checkBluetoothAddress(address)) {
@@ -498,7 +500,8 @@ class FocusPenSdk(
                     if (link.isReady) return
                     PenLog.i(TAG, "BT ON → 再接続 $addr（1.2秒後）")
                     main.postDelayed({
-                        if (!link.isReady) connect(addr)
+                        // connect() と同じ条件（IDLE のときだけ張り直す）で再入を防ぐ
+                        if (link.state == PenGattLink.State.IDLE) connect(addr)
                         // init 再生は onPenConnected（bridge ready）後に自動で走る
                     }, 1200)
                 }

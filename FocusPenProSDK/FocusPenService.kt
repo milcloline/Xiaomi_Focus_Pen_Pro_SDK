@@ -38,6 +38,11 @@ import android.util.Log
 class FocusPenService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android 14+ の connectedDevice 型は BLUETOOTH_CONNECT の実行時許可が
+        // 付与済みであることを要求する（未許可のまま startForeground すると SecurityException）
+        if (!hasBluetoothConnect()) {
+            Log.w(TAG, "BLUETOOTH_CONNECT 未許可 — connectedDevice 型の startForeground は拒否され得る")
+        }
         startAsForeground()   // startForegroundService 後 5 秒以内に必須
 
         val sdk = PenSmokeTest.sdk() ?: run {
@@ -78,9 +83,19 @@ class FocusPenService : Service() {
             }
             Log.i(TAG, "startForeground OK")
         } catch (e: SecurityException) {
-            // FOREGROUND_SERVICE_CONNECTED_DEVICE 不足など（API 34+）
-            Log.e(TAG, "startForeground 失敗: ${e.message}")
+            // BLUETOOTH_CONNECT / FOREGROUND_SERVICE_CONNECTED_DEVICE 不足など（API 34+）。
+            // このまま放置すると 5 秒後に ForegroundServiceDidNotStartInTimeException で
+            // 落ちるため、ここで自分を止める
+            Log.e(TAG, "startForeground 失敗（実行時許可を確認）: ${e.message}")
+            stopSelf()
         }
+    }
+
+    /** connectedDevice 型の FGS に必要な BLUETOOTH_CONNECT が付与済みか（API 30 以下は常に true） */
+    private fun hasBluetoothConnect(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return true
+        return checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
     override fun onDestroy() {

@@ -710,6 +710,11 @@ context.startForegroundService(Intent(context, FocusPenService::class.java))
 
 - `startForeground()` は `startForegroundService()` の **5 秒以内**に呼ぶ必要がある
   （テンプレートでは `onStartCommand` の先頭で実行、API 29+ は type 指定付き）
+- ★**Android 14+（API 34）では `connectedDevice` 型の startForeground に
+  `BLUETOOTH_CONNECT` の実行時許可が付与済みであることが必要**（Manifest 宣言だけでは
+  足りない）。未許可のまま呼ぶと SecurityException になるため、テンプレートは
+  `onStartCommand` で許可状態を確認し、例外時は `stopSelf()` する。ホスト側は
+  サービス起動前に `missingPermissions()` の要求を済ませておくこと
 - **SDK インスタンスはアプリ内に 1 つだけ**にすること（2 つ作ると GATT 接続が競合する）。
   テンプレートは既存シングルトンを再利用する形になっている
 - ★限界（§7 実測どおり）: **ジェスチャ（KeyEvent 経路）はフォーカス必須のため背面では

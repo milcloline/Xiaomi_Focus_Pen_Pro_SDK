@@ -41,6 +41,10 @@
 - PencilEngine rebinding: if the feature toggles return `-1` (unregistered — e.g. the
   server restarted and dropped the client record), the SDK now re-registers once and
   toggles again instead of failing the bind.
+- The bundled `FocusPenService` template checks `BLUETOOTH_CONNECT` before
+  `startForeground` and stops itself on a `SecurityException` (Android 14 requires the
+  runtime permission to be granted for the `connectedDevice` type); documented in
+  README / SDK_SPEC §10-2.
 
 ## 1.1.0
 

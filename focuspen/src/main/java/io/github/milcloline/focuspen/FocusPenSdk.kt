@@ -1070,8 +1070,9 @@ class FocusPenSdk(
     // ============================================================
 
     /**
-     * 振動。pattern は [HAPTIC_CLICK]（強い短いクリック）、[HAPTIC_MEDIUM]（弱い長め）、
-     * [HAPTIC_SOFT_LONG]（弱い長め）のいずれか（実機で体感確認済み。他の pattern はACKが返っても無反応）。
+     * 振動。pattern は [HAPTIC_CLICK]（強い短いクリック）、[HAPTIC_MEDIUM_1]（トンと下に振動、
+     * 弱い長め）、[HAPTIC_MEDIUM_2]（タンと上に振動、弱い長め）のいずれか（実機で体感確認済み。
+     * 他の pattern は ACK が返っても無反応）。
      * @return 送信キューに受け付けたら true（未接続・ブリッジ未完了なら false）
      */
     @JvmOverloads
@@ -1377,9 +1378,10 @@ class FocusPenSdk(
         // ★実機で body 感触を確認したもののみ定義。ACK は 0x00〜0x7F の広範囲で返るが、
         // 実際に振動するのは 0x03 / 0x04 / 0x05 のみ。
         const val HAPTIC_CLICK: Byte = 0x03
-        const val HAPTIC_MEDIUM: Byte = 0x04
-        /** HAPTIC_MEDIUM と同程度（弱い、やや長い）。0x04 と区別しにくいが実測で振動あり */
-        const val HAPTIC_SOFT_LONG: Byte = 0x05
+        /** トンと下に振動（弱い、やや長い） */
+        const val HAPTIC_MEDIUM_1: Byte = 0x04
+        /** タンと上に振動（弱い、やや長い。HAPTIC_MEDIUM_1 と同程度だが方向が異なる） */
+        const val HAPTIC_MEDIUM_2: Byte = 0x05
 
         // ---- PencilEngine ----
         private const val ENGINE_PACKAGE = "com.xiaomi.touchservice"

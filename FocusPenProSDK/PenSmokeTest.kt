@@ -77,25 +77,25 @@ object PenSmokeTest {
         }
         sdk.bindEngine()           // ②: PencilEngine
 
-        // ⑦ 挨動パターン確認テスト（実機体感済みの 3 パターンを順に送信）。
-        //    HAPTIC_CLICK(0x03)=強い短い / HAPTIC_MEDIUM(0x04)=弱い長め /
-        //    HAPTIC_SOFT_LONG(0x05)=弱い長め。他は ACK が返っても無反応。
+        // ⑦ 振動パターン比較：0x04 (MEDIUM_1) と 0x05 (MEDIUM_2) を交互に5回ずつ（計10回）。
+        //    ペンを握って「どちらが強いか / 長いか / 方向はどうか」を確認する。
         val h = android.os.Handler(android.os.Looper.getMainLooper())
-        val haptics = listOf(
-            "HAPTIC_CLICK(0x03)" to byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte()),
-            "HAPTIC_MEDIUM(0x04)" to byteArrayOf(0x5E, 0x02, 0x04, 0x80.toByte()),
-            "HAPTIC_SOFT_LONG(0x05)" to byteArrayOf(0x5E, 0x02, 0x05, 0x80.toByte()),
+        val pairs = listOf(
+            byteArrayOf(0x5E, 0x02, 0x04, 0x80.toByte()),  // HAPTIC_MEDIUM_1
+            byteArrayOf(0x5E, 0x02, 0x05, 0x80.toByte()),  // HAPTIC_MEDIUM_2
         )
-        haptics.forEachIndexed { idx, (label, frame) ->
-            val at = 25_000L + idx * 4_000L
+        repeat(10) { i ->
+            val at = 25_000L + i * 4_000L
+            val frame = pairs[i % 2]
+            val label = if (i % 2 == 0) "0x04 MEDIUM_1" else "0x05 MEDIUM_2"
             h.postDelayed({
-                probePending = idx
+                probePending = i
                 val ok = sdk.sendRawCommand(frame)
-                Log.d(TAG, "⑦ HAPTIC[$idx] $label write=$ok")
+                Log.d(TAG, "⑦ HAPTIC[$i] $label write=$ok")
             }, at)
             h.postDelayed({
-                if (probePending == idx) {
-                    Log.d(TAG, "⑦ HAPTIC[$idx] $label → ACK なし")
+                if (probePending == i) {
+                    Log.d(TAG, "⑦ HAPTIC[$i] $label → ACK なし")
                     probePending = -1
                 }
             }, at + 1_500L)

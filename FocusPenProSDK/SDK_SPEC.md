@@ -261,8 +261,8 @@ fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**�
 | 目的 | コマンド | API |
 |---|---|---|
 | 振動（クリック） | `5E 02 03 80` | `vibrate(HAPTIC_CLICK)` — 強い短いクリック（実機体感確認済み） |
-| 振動（ソフト・ロング） | `5E 02 04 80` | `vibrate(HAPTIC_MEDIUM)` — 弱い、やや長い（実機体感確認済み） |
-| 振動（ソフト・ロング2） | `5E 02 05 80` | `vibrate(HAPTIC_SOFT_LONG)` — HAPTIC_MEDIUM と同程度、弱い長め（実機体感確認済み） |
+| 振動（MEDIUM_1） | `5E 02 04 80` | `vibrate(HAPTIC_MEDIUM_1)` — トンと下に振動、弱い長め（実機体感確認済み） |
+| 振動（MEDIUM_2） | `5E 02 05 80` | `vibrate(HAPTIC_MEDIUM_2)` — タンと上に振動、弱い長め。MEDIUM_1 と同程度だが方向が異なる（実機体感確認済み） |
 | ※他の pattern | `5E 02 xx 80` | ACK は返るが振動しない（0x03/0x04/0x05 以外は無反応） |
 | ストリーム ON | `5B 01 01` | `enableImuStream(true)` |
 | ストリーム OFF | `5B 01 00` | `enableImuStream(false)` |
@@ -524,7 +524,7 @@ nRF Connect にも届かない（info.md §12-1 と整合）。
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20コマンド init 再生 |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` |
-| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK`=強い短いクリック / `HAPTIC_MEDIUM`=弱い長め / `HAPTIC_SOFT_LONG`=弱い長め） |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK`=強い短いクリック / `HAPTIC_MEDIUM_1`=トンと下に振動 / `HAPTIC_MEDIUM_2`=タンと上に振動） |
 | `close()` | 全リソース解放（disconnect + レシーバ解除 + 待機解除 + 書き込みスレッド停止）。`AutoCloseable` |
 | `connectionState: StateFlow<ConnectionState>` | GATT 状態（`DISCONNECTED`/`CONNECTING`/`DISCOVERING`/`SUBSCRIBING`/`READY`） |
 | `events: SharedFlow<PenEvent>` | コールバックと同内容の型付きイベント |

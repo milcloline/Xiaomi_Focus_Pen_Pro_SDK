@@ -8,6 +8,9 @@
 - Gesture events from the BLE fe12 `DE`/`D0` frames no longer pretend to match a
   `Gesture` (they never could — the vendor codes are not scan/HID codes). `awaitGesture`
   and the `GestureReceived` event are now resolved by the `onKeyEvent` path only.
+- A rejected fe12 CCCD write (`writeDescriptor` returning false, e.g. the descriptor is
+  missing) now reports an error and stays in SUBSCRIBING instead of pretending to be
+  READY. The battery subscription is still optional and skipped.
 
 ## 1.1.0
 

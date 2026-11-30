@@ -219,7 +219,17 @@ internal class PenGattLink(
         subscribeIdx = idx
         try {
             transport.setNotification(uuid, true)
-            if (!transport.writeDescriptor(uuid, true)) subscribeNext(idx + 1)
+            if (!transport.writeDescriptor(uuid, true)) {
+                // writeDescriptor の false = CCCD 記述子が見つからない（同期失敗）。
+                // fe12（必須）はこれを「接続済み」として偽装せずエラーにして
+                // SUBSCRIBING のまま止める（notify が来ない READY を防ぐ）。
+                // 電池（CHR_BAT）は任意の購読なので従来どおり読み飛ばす。
+                if (uuid == PenUuids.CHR_FE12) {
+                    delegate.onError(-1, "notify subscribe rejected ($uuid)")
+                    return
+                }
+                subscribeNext(idx + 1)
+            }
         } catch (e: SecurityException) {
             // 握り潰すと購読が途中で止まり、awaitConnected がタイムアウトまで待つだけになる
             delegate.onError(-1, "notify subscribe: ${e.message}")

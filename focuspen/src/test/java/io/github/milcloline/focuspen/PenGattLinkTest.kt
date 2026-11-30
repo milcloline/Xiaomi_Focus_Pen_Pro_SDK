@@ -118,6 +118,38 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `fe12 descriptor rejection reports an error and never becomes ready`() {
+        fake.descriptorRejected += PenUuids.CHR_FE12
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+        // writeDescriptor(FE12) が false を返す（onDescriptorWrite は呼ばれない）
+
+        val error = recorder.awaitError()
+        assertNotNull(error)
+        assertEquals(-1, error!!.first)
+        assertEquals("notify subscribe rejected (${PenUuids.CHR_FE12})", error.second)
+        assertFalse(link.isReady)
+        assertEquals(PenGattLink.State.SUBSCRIBING, link.state)
+    }
+
+    @Test
+    fun `battery descriptor rejection is skipped and the link still becomes ready`() {
+        fake.descriptorRejected += PenUuids.CHR_BAT
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        // writeDescriptor(BAT) が false でも電池は任意購読なので読み飛ばして READY になる
+
+        assertEquals(PenGattLink.State.READY, link.state)
+        assertTrue(link.isReady)
+        assertEquals("ready", recorder.awaitEvent())
+    }
+
+    @Test
     fun `connection failure reports the GATT status`() {
         assertTrue(link.connect(ADDR))
         fake.connectFailed(133)

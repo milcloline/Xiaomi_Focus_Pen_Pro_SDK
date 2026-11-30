@@ -18,6 +18,8 @@ internal class FakeGattTransport : GattTransport {
     var writeResult = true
     var writeThrows = false
     var descriptorAvailable = true
+    /** writeDescriptor に false を返す UUID（CCCD 記述子が見つからないケースの再現用） */
+    val descriptorRejected = mutableSetOf<UUID>()
 
     override fun connect(address: String, callback: GattTransport.Callback): Boolean {
         this.callback = callback
@@ -40,7 +42,7 @@ internal class FakeGattTransport : GattTransport {
 
     override fun writeDescriptor(uuid: UUID, enable: Boolean): Boolean {
         calls += "descriptor:$uuid"
-        return descriptorAvailable
+        return descriptorAvailable && uuid !in descriptorRejected
     }
 
     override fun writeCharacteristic(uuid: UUID, value: ByteArray): Boolean {

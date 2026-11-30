@@ -34,6 +34,8 @@ internal class PenGattLink(
         fun onFrame(value: ByteArray)
         fun onBattery(levelPercent: Int)
         fun onError(status: Int, message: String)
+        /** 接続状態が変わった（購読完了で READY） */
+        fun onStateChanged(state: State) {}
     }
 
     @Volatile
@@ -60,7 +62,7 @@ internal class PenGattLink(
     fun connect(address: String): Boolean {
         closed = false
         if (writeExec.isShutdown) writeExec = newWriteExec()
-        state = State.CONNECTING
+        setState(State.CONNECTING)
         val started = transport.connect(address, this)
         if (!started) state = State.IDLE
         return started
@@ -68,7 +70,7 @@ internal class PenGattLink(
 
     fun disconnect() {
         transport.disconnect()
-        state = State.IDLE
+        setState(State.IDLE)
         subscribeQueue = emptyList()
         subscribeIdx = 0
     }
@@ -78,12 +80,12 @@ internal class PenGattLink(
         closed = true
         writeExec.shutdownNow()
         transport.close()
-        state = State.IDLE
+        setState(State.IDLE)
     }
 
     /** BT OFF など、トランスポートを閉じずに「未接続」として扱う */
     fun markDisconnected() {
-        state = State.IDLE
+        setState(State.IDLE)
     }
 
     fun clearAcks() {
@@ -106,7 +108,7 @@ internal class PenGattLink(
                     // GATT が連続 write を取りこぼさないよう最小限の間隔を空ける
                     Thread.sleep(30)
                 } catch (e: SecurityException) {
-                    state = State.IDLE
+                    setState(State.IDLE)
                     delegate.onError(-1, "writeCharacteristic: ${e.message}")
                 } catch (_: InterruptedException) {
                 }
@@ -134,28 +136,35 @@ internal class PenGattLink(
         }
     }
 
+    private fun setState(next: State) {
+        if (state != next) {
+            state = next
+            delegate.onStateChanged(next)
+        }
+    }
+
     // ============================================================
     // GattTransport.Callback（実機の GATT スレッドから呼ばれる）
     // ============================================================
 
     override fun onConnected() {
-        state = State.DISCOVERING
+        setState(State.DISCOVERING)
         try { transport.requestMtu(517) } catch (_: SecurityException) {}
     }
 
     override fun onConnectFailed(status: Int) {
-        state = State.IDLE
+        setState(State.IDLE)
         delegate.onError(status, "connect status=$status")
     }
 
     override fun onDisconnected(status: Int) {
-        state = State.IDLE
+        setState(State.IDLE)
         if (status != 0) delegate.onError(status, "disconnect status=$status")
         delegate.onDisconnected()
     }
 
     override fun onMtuChanged(mtu: Int) {
-        state = State.DISCOVERING
+        setState(State.DISCOVERING)
         try { transport.discoverServices() } catch (_: SecurityException) {}
     }
 
@@ -175,7 +184,7 @@ internal class PenGattLink(
             listOf(PenUuids.CHR_FE12)
         }
         subscribeIdx = 0
-        state = State.SUBSCRIBING
+        setState(State.SUBSCRIBING)
         subscribeNext(0)
     }
 
@@ -202,7 +211,7 @@ internal class PenGattLink(
     private fun subscribeNext(idx: Int) {
         if (idx >= subscribeQueue.size) {
             subscribeIdx = idx
-            state = State.READY
+            setState(State.READY)
             delegate.onReady()
             return
         }

@@ -58,6 +58,22 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `state changes are reported to the delegate in order`() {
+        ready()
+        assertEquals(
+            listOf(
+                PenGattLink.State.CONNECTING,
+                PenGattLink.State.DISCOVERING,
+                PenGattLink.State.SUBSCRIBING,
+                PenGattLink.State.READY,
+            ),
+            recorder.states.toList(),
+        )
+        fake.disconnected()
+        assertEquals(PenGattLink.State.IDLE, recorder.states.last())
+    }
+
+    @Test
     fun `battery subscription is skipped when the battery service is absent`() {
         fake.services = PenGattServices(hasCommand = true, hasEvents = true, hasBattery = false)
         assertTrue(link.connect(ADDR))
@@ -241,6 +257,7 @@ class PenGattLinkTest {
         val errors = CopyOnWriteArrayList<Pair<Int, String>>()
         val frames = CopyOnWriteArrayList<ByteArray>()
         val batteries = CopyOnWriteArrayList<Int>()
+        val states = CopyOnWriteArrayList<PenGattLink.State>()
 
         override fun onReady() {
             events += "ready"
@@ -260,6 +277,10 @@ class PenGattLinkTest {
 
         override fun onError(status: Int, message: String) {
             errors += status to message
+        }
+
+        override fun onStateChanged(state: PenGattLink.State) {
+            states += state
         }
 
         fun awaitEvent(timeoutMs: Long = 2_000): String? =

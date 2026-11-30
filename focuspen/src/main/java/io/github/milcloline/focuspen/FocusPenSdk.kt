@@ -297,7 +297,7 @@ class FocusPenSdk(
      * BLE の状態遷移・購読・書き込み直列化・ACK 照合。
      * Android 依存は [AndroidGattTransport] だけに閉じ込め、リンク本体は JVM テストで検証する。
      */
-    private val link = PenGattLink(
+    private val link: PenGattLink = PenGattLink(
         AndroidGattTransport(appCtx),
         object : PenGattLink.Delegate {
             override fun onReady() {
@@ -321,7 +321,7 @@ class FocusPenSdk(
                 }
             }
 
-            override fun onFrame(value: ByteArray) {
+            override fun onFrame(value: ByteArray, isAwaitedAck: Boolean) {
                 val b0 = value[0].toInt() and 0xFF
                 // 生フレーム（ACK 含む全て）を観察用に配送（IMU 50Hz では重いので停止可能に）
                 if (emitRawFrames) main.post { listener.onRawFe12Frame(value.copyOf()) }
@@ -329,6 +329,10 @@ class FocusPenSdk(
                     // バージョン照会（cmd#3 `0100`）の ACK `81-02-71-03`
                     penVersionHex = value.drop(2).joinToString(" ") { "%02X".format(it) }
                 }
+                // 直前に書いたコマンドの ACK 待ち窓内のフレームは typed イベントに流さない。
+                // ★実測（2026-11-30）: vibrate（`5E`）の ACK `DE` が EVT_GEST_START（0xDE）と
+                //   同バイトで、振動のたびに onGestureEvent(0xDE) が誤発火する
+                if (isAwaitedAck) return
                 when (b0) {
                     EVT_SQUEEZE -> if (value.size >= 2) {
                         val down = value[1] == 0x01.toByte()

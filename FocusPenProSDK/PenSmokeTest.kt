@@ -40,6 +40,13 @@ object PenSmokeTest {
                 // ACK 等を観察（間引きなし）
                 val b0 = raw[0].toInt() and 0xFF
                 if (b0 == 0x81) Log.d(TAG, "① version ACK: ${raw.joinToString(" ") { "%02X".format(it) }}")
+                // A項目の実機確認: vibrate(0x5E) の ACK は 0xDE = EVT_GEST_START と衝突する
+                if (b0 == 0xDE || b0 == 0xD0) {
+                    Log.d(TAG, "① raw fe12 ${"%02X".format(b0)}: ${raw.joinToString(" ") { "%02X".format(it) }}")
+                }
+            }
+            override fun onGestureEvent(code: Int, payload: ByteArray) {
+                Log.d(TAG, "① onGestureEvent(code=0x%02X len=%d)".format(code, payload.size))
             }
             override fun onEngineBound() { Log.d(TAG, "② engine bound (登録+TouchFilm+Posture 完了)") }
             override fun onEngineEvent(type: Int, a: Int, b: Int) {
@@ -61,6 +68,17 @@ object PenSmokeTest {
             Log.d(TAG, "① stylus setting changed: $key = $value")
         }
         sdk.bindEngine()           // ②: PencilEngine
+
+        // A項目の実機確認: vibrate 直後に onGestureEvent(0xDE) が誤発火するか
+        // （0x5E の ACK 規則上は 0xDE が返る。EVT_GEST_START と同バイト）
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        repeat(3) { i ->
+            h.postDelayed({
+                Log.d(TAG, "① vibrate(#$i) 送信 →")
+                val ok = sdk.vibrate(FocusPenSdk.HAPTIC_CLICK)
+                Log.d(TAG, "① vibrate(#$i) accepted=$ok")
+            }, 5_000L + i * 2_500L)
+        }
 
         // ④: フォアグラウンドサービス（背面受信テンプレート）を起動
         try {

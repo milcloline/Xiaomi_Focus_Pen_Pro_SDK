@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 internal class PenGattLink(
     private val transport: GattTransport,
     private val delegate: Delegate,
+    /** コマンド書き込み後、期待 ACK と一致するフレームを typed イベントに流さない窓（ms） */
+    private val ackEventWindowMs: Long = 1_200,
 ) : GattTransport.Callback {
 
     enum class State { IDLE, CONNECTING, DISCOVERING, SUBSCRIBING, READY }
@@ -30,8 +32,8 @@ internal class PenGattLink(
         /** notify 購読まで完了（実機では init 再生のトリガー） */
         fun onReady()
         fun onDisconnected()
-        /** fe12 フレーム（ACK 含む） */
-        fun onFrame(value: ByteArray)
+        /** fe12 フレーム（ACK 含む）。isAwaitedAck=true は書き込み直後の期待 ACK（typed イベントに流さない） */
+        fun onFrame(value: ByteArray, isAwaitedAck: Boolean)
         fun onBattery(levelPercent: Int)
         fun onError(status: Int, message: String)
         /** 接続状態が変わった（購読完了で READY） */
@@ -47,6 +49,17 @@ internal class PenGattLink(
     private val ackQueue = ArrayBlockingQueue<ByteArray>(32)
     private var subscribeQueue: List<UUID> = emptyList()
     private var subscribeIdx = 0
+
+    /**
+     * 直前に書いたコマンドの期待 ACK 先頭バイト（「コマンド先頭 | 0x80」）と、
+     * それを ACK として扱う窓の期限。
+     *
+     * ★実測: vibrate（`5E`）の ACK は `DE` で、EVT_GEST_START（0xDE）と同バイトのため、
+     *   この窓内の一致フレームを typed イベントに流すと振動のたびに
+     *   `onGestureEvent(0xDE)` が誤発火する（2026-11-30 実機確認）。
+     */
+    @Volatile private var expectedAckByte: Int = -1
+    @Volatile private var ackWindowUntilNanos = 0L
 
     /**
      * GATT 書き込みの直列化キュー。
@@ -102,6 +115,10 @@ internal class PenGattLink(
             writeExec.execute {
                 if (!isReady) return@execute
                 try {
+                    // 期待 ACK を先に覚えてから書き込む（ACK 窓は書き込み時点で開始）
+                    expectedAckByte = (data[0].toInt() and 0xFF) or 0x80
+                    ackWindowUntilNanos = System.nanoTime() +
+                        TimeUnit.MILLISECONDS.toNanos(ackEventWindowMs)
                     if (!transport.writeCharacteristic(PenUuids.CHR_FE11, data)) {
                         delegate.onError(-1, "writeCharacteristic rejected")
                     }
@@ -117,6 +134,22 @@ internal class PenGattLink(
         } catch (_: RejectedExecutionException) {
             false
         }
+    }
+
+    /**
+     * [value] が「直前に書いたコマンドの期待 ACK」と ACK 待ち窓内で一致するか。
+     *
+     * true のフレームは ACK として扱い、typed イベント（onGestureEvent / onSqueeze 等）
+     * に**流さないこと**。生フレーム（onRawFe12Frame）への配送は従来どおり行う。
+     *
+     * ★実測例: vibrate（`5E`）の ACK `DE` は EVT_GEST_START（0xDE）と同バイト。
+     */
+    fun isAwaitedAck(value: ByteArray): Boolean {
+        val until = ackWindowUntilNanos
+        if (until == 0L || System.nanoTime() > until) return false
+        val expected = expectedAckByte
+        if (expected < 0 || value.isEmpty()) return false
+        return (value[0].toInt() and 0xFF) == expected
     }
 
     /** ACK を待つ。先頭バイトが「コマンド先頭バイト | 0x80」のフレームだけを採用する */
@@ -205,7 +238,7 @@ internal class PenGattLink(
         }
         if (uuid != PenUuids.CHR_FE12) return
         if ((value[0].toInt() and 0x80) != 0) ackQueue.offer(value) // ACK 形式
-        delegate.onFrame(value)
+        delegate.onFrame(value, isAwaitedAck(value))
     }
 
     private fun subscribeNext(idx: Int) {

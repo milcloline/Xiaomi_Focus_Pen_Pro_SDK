@@ -14,6 +14,11 @@
   dependency on `kotlinx-coroutines-android` (hosts inherit it, no extra declaration).
 
 ### Fixed
+- `vibrate()` mis-fired `onGestureEvent(0xDE)` on every haptic: the expected ACK for the
+  `5E` command is `DE`, the same byte as `EVT_GEST_START` (confirmed on device, ACK arrives
+  22–125 ms after the write). Frames matching the just-written command's expected ACK
+  within a short window are no longer delivered as typed events; raw frames
+  (`onRawFe12Frame`) still see everything.
 - `disconnect()` no longer reconnects automatically when Bluetooth is toggled OFF→ON.
   Reconnection requires an explicit `connect()` call (this also covers `close()`).
 - Gesture events from the BLE fe12 `DE`/`D0` frames no longer pretend to match a

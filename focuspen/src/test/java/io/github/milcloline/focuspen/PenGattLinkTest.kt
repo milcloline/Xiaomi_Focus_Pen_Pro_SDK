@@ -225,6 +225,38 @@ class PenGattLinkTest {
     // ------------------------------------------------------------
 
     @Test
+    fun `frame matching the awaited ack of a written command is detected`() {
+        ready()
+        assertTrue(link.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+        recorder.awaitWrites(fake, 1)   // 書き込みタスクが期待 ACK を設定するのを待つ
+
+        // 実測: vibrate（0x5E）の期待 ACK は 0xDE（EVT_GEST_START と同バイト）
+        assertTrue(link.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+        // 一致しないフレーム（ホバー E2 など）はイベントとして流してよい
+        assertFalse(link.isAwaitedAck(byteArrayOf(0xE2.toByte(), 0x00)))
+    }
+
+    @Test
+    fun `awaited ack detection expires with the window`() {
+        val shortRecorder = Recorder()
+        val shortLink = PenGattLink(fake, shortRecorder, ackEventWindowMs = 60)
+        assertTrue(shortLink.connect(ADDR))
+        fake.connected()
+        fake.mtuChanged()
+        fake.discovered()
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        fake.descriptorWritten(PenUuids.CHR_BAT)
+        assertTrue(shortLink.isReady)
+
+        assertTrue(shortLink.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+        shortRecorder.awaitWrites(fake, 1)
+        assertTrue(shortLink.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+
+        Thread.sleep(120)   // 窓（60ms）の期限切れ
+        assertFalse(shortLink.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+    }
+
+    @Test
     fun `queued ack is matched by the command first byte`() {
         ready()
         fake.notification(PenUuids.CHR_FE12, 0xD2, 0x02, 0x71, 0x03)
@@ -299,7 +331,7 @@ class PenGattLinkTest {
             events += "disconnected"
         }
 
-        override fun onFrame(value: ByteArray) {
+        override fun onFrame(value: ByteArray, isAwaitedAck: Boolean) {
             frames += value
         }
 

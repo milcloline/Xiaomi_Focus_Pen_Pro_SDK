@@ -37,18 +37,23 @@ root 不要・Miui SDK 不要・Mi Canvas 不要・Shizuku 不要で、通常ア
 
 ### 3. 権限
 
-| 権限 | 種類 | 備考 |
-|---|---|---|
-| `android.permission.BLUETOOTH_CONNECT` | 実行時パーミッション | ホストアプリ側で `requestPermissions()` 等の要求が必要（SDK 内では要求しません） |
-| `<queries><package android:name="com.xiaomi.touchservice"/></queries>` | マニフェスト宣言 | Android 11+ のパッケージ可視性（PencilEngine バインド用） |
+`:focuspen` ライブラリの Manifest が Bluetooth 権限とパッケージ可視性の `<queries>` を宣言しており、
+Manifest Merger が利用側アプリへ自動でマージします。
 
-位置情報権限は不要です（スキャンせず MAC アドレス直指定で `connectGatt` するため）。
+| 宣言 | 由来 | 備考 |
+|---|---|---|
+| `BLUETOOTH` / `BLUETOOTH_ADMIN`（〜API 30） | ライブラリ Manifest | マージ済み。追加作業は不要 |
+| `BLUETOOTH_CONNECT` | ライブラリ Manifest | **実行時パーミッション**。ホストアプリ側で `requestPermissions()` 等の要求が必要（SDK 内では要求しません） |
+| `<queries><package android:name="com.xiaomi.touchservice"/></queries>` | ライブラリ Manifest | マージ済み。Android 11+ のパッケージ可視性（PencilEngine バインド用） |
+| `BLUETOOTH_SCAN`（〜API 30 は `ACCESS_FINE_LOCATION`） | **利用側アプリ**・任意 | BLE スキャン経路（`connectAuto()` の④）を使う場合のみ。`android:usesPermissionFlags="neverForLocation"` を付ける |
+
+スキャン経路を使わなければ位置情報権限は不要です（スキャンせず MAC アドレス直指定で `connectGatt` するため）。
 
 ### 4. ビルド環境
 
 - Android Gradle Plugin 8.1.4 / Kotlin 1.9.22 / JDK 17
 - `compileSdk 34`・`minSdk 26`・`targetSdk 34`、`buildToolsVersion '34.0.0'`
-- AGP 8 では `buildFeatures { buildConfig true; aidl true }` の明示的有効化が必要
+- コールバック AIDL は `:focuspen` モジュール側で `buildFeatures { aidl true }` を有効にしているため、利用側アプリでの AIDL 設定は不要
 
 ---
 
@@ -200,7 +205,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest        # JVM ユニットテスト（プロトコル定数・判定ロジック）
 ```
 
-`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug` を実行します。
+`.github/workflows/ci.yml` が push / PR ごとに同期検査・ユニットテスト・`assembleDebug`・AAR のビルド/公開確認を実行します。
 
 ### 動作確認
 
@@ -213,8 +218,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ③ Gesture via KeyEvent: 押し込み / ダブルタップ / スワイプ上 / スワイプ下
 ```
 
-ペンの BLE アドレスは [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt) の
-`PEN_ADDRESS` を自分の実機のものに書き換えてください。
+[`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt) は `connectAuto()` でペンを自動発見するため、
+アドレスの書き換えは不要です。固定したい場合は `connect("AA:BB:CC:DD:EE:FF")` を使ってください。
 
 ---
 
@@ -271,7 +276,7 @@ class MyActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    override fun onDestroy() { pen.disconnect(); super.onDestroy() }
+    override fun onDestroy() { pen.close(); super.onDestroy() }
 }
 ```
 
@@ -340,7 +345,7 @@ class MyActivity : Activity() {
 | `FocusPenService.kt`（同梱） | 背面でも fe12 系（squeeze 等）を受信し続ける**フォアグラウンドサービス雛形**（§10-2） |
 
 ★Coroutine API の利用には呼び出し側に `kotlinx-coroutines-android` が必要
-（`lifecycleScope.launch { … }` で呼ぶため。SDK ファイル自体は 1 ファイルのまま）。
+（`lifecycleScope.launch { … }` で呼ぶため。SDK 本体は `:focuspen` 内の 1 ファイルのまま）。
 
 ---
 

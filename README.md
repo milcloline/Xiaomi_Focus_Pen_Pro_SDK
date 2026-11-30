@@ -39,18 +39,24 @@ See [`FocusPenProSDK/SDK_SPEC.md`](FocusPenProSDK/SDK_SPEC.md) for the full spec
 
 ### 3. Permissions
 
-| Permission | Type | Notes |
-|---|---|---|
-| `android.permission.BLUETOOTH_CONNECT` | Runtime permission | The host app must request it (e.g. `requestPermissions()`); the SDK never requests it itself |
-| `<queries><package android:name="com.xiaomi.touchservice"/></queries>` | Manifest declaration | Package visibility on Android 11+ (needed to bind PencilEngine) |
+The `:focuspen` library manifest already declares the Bluetooth permissions and the
+package-visibility `<queries>` entry, so Manifest Merger adds them to your app automatically:
 
-No location permission is required (the pen is not scanned; `connectGatt` is called with the MAC address directly).
+| Declaration | Comes from | Notes |
+|---|---|---|
+| `BLUETOOTH` / `BLUETOOTH_ADMIN` (≤ API 30) | library manifest | merged; no action needed |
+| `BLUETOOTH_CONNECT` | library manifest | **runtime** permission: the host app must request it (e.g. `requestPermissions()`); the SDK never requests it itself |
+| `<queries><package android:name="com.xiaomi.touchservice"/></queries>` | library manifest | merged; package visibility on Android 11+ for binding PencilEngine |
+| `BLUETOOTH_SCAN` (and `ACCESS_FINE_LOCATION` ≤ API 30) | **your app**, optional | only for the BLE-scan fallback (`connectAuto()` path ④); add it with `android:usesPermissionFlags="neverForLocation"` |
+
+Without the scan fallback no location permission is required (the pen is not scanned;
+`connectGatt` is called with the MAC address directly).
 
 ### 4. Build environment
 
 - Android Gradle Plugin 8.1.4 / Kotlin 1.9.22 / JDK 17
 - `compileSdk 34`, `minSdk 26`, `targetSdk 34`, `buildToolsVersion '34.0.0'`
-- With AGP 8 you must enable `buildFeatures { buildConfig true; aidl true }` explicitly
+- The `:focuspen` module enables `buildFeatures { aidl true }` for the callback AIDL; host apps need no AIDL setup
 
 ---
 
@@ -204,7 +210,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest        # JVM unit tests (protocol constants and decision logic)
 ```
 
-`.github/workflows/ci.yml` runs the sync check, the unit tests and `assembleDebug` on every push / pull request.
+`.github/workflows/ci.yml` runs the sync check, the unit tests, `assembleDebug` and the AAR build/publish check on every push / pull request.
 
 ### Smoke check
 
@@ -217,8 +223,8 @@ On launch the log shows (follow with `adb logcat -s PenSmoke`):
 ③ Gesture via KeyEvent: press / double tap / swipe up / swipe down
 ```
 
-Replace `PEN_ADDRESS` in [`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt)
-with the BLE address of your own pen.
+[`FocusPenProSDK/PenSmokeTest.kt`](FocusPenProSDK/PenSmokeTest.kt) auto-discovers the pen through
+`connectAuto()`, so no address is needed. Use `connect("AA:BB:CC:DD:EE:FF")` if you want to pin one.
 
 ---
 
@@ -276,7 +282,7 @@ class MyActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    override fun onDestroy() { pen.disconnect(); super.onDestroy() }
+    override fun onDestroy() { pen.close(); super.onDestroy() }
 }
 ```
 
@@ -346,7 +352,7 @@ A minimal runnable example ships as
 | `FocusPenService.kt` (bundled) | Foreground-service template that keeps fe12 events (squeeze …) flowing while backgrounded (§10-2) |
 
 ★Calling the coroutine API requires `kotlinx-coroutines-android` on the caller side
-(`lifecycleScope.launch { … }`); the SDK file itself stays a single file.
+(`lifecycleScope.launch { … }`); the SDK source itself stays a single Kotlin file inside `:focuspen`.
 
 ---
 

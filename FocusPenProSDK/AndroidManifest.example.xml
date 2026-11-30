@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  検証アプリ（app/）用の Manifest 例。
+
+  BLE 権限（BLUETOOTH / BLUETOOTH_ADMIN / BLUETOOTH_CONNECT）と
+  com.xiaomi.touchservice の <queries> は :focuspen ライブラリの Manifest が
+  Manifest Merger 経由で自動マージするため、AAR として SDK を使うアプリでは
+  ここからコピーする必要はない。
+  以下のうち検証アプリ固有なのは Shizuku の provider とサービス宣言。
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Bluetooth permissions -->

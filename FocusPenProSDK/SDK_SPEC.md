@@ -8,8 +8,9 @@
 
 ## 1. 概要
 
-Xiaomi Focus Pen Pro を root 不要・Miui SDK 不要・Mi Canvas 不要で扱うための
-単一 Kotlin ファイル SDK。機能は 3 つの経路で構成される。
+Xiaomi Focus Pen Pro を root 不要・Miui SDK 不要・Mi Canvas 不要で扱うための SDK。
+本体は単一 Kotlin ファイルで、`:focuspen` ライブラリモジュール（AAR）として配布する。
+機能は 3 つの経路で構成される。
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -163,7 +164,7 @@ class MyActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
-    override fun onDestroy() { pen.disconnect(); super.onDestroy() }
+    override fun onDestroy() { pen.close(); super.onDestroy() }
 }
 ```
 

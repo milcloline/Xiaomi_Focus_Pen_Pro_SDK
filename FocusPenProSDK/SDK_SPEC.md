@@ -150,7 +150,7 @@ class MyActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         pen.connectAuto()                   // ★ペンを自動発見して接続（アドレス不要）
-        //  明示的に指定する場合: pen.connect("28:CE:15:2B:CF:20")
+        //  明示的に指定する場合: pen.connect("00:11:22:33:44:55")
         pen.bindEngine()                    // 登録+TouchFilm/Posture 自動有効化
     }
 
@@ -182,12 +182,12 @@ class MyActivity : Activity() {
 | 順 | 手段 | 必要権限 | 備考 |
 |---|---|---|---|
 | ① | キャッシュ（以前の解決結果。SharedPreferences） | なし | `forgetPen()` で消せる |
-| ①b | **`Settings.Secure.miui_bluetooth_store_pen_address`** | なし | システムがペンのアドレスを記録している（実測値 `28:CE:15:2B:CF:20`）。DFU用は `miui_bluetooth_store_pen_dfu_address` |
+| ①b | **`Settings.Secure.miui_bluetooth_store_pen_address`** | なし | システムがペンのアドレスを記録している（実測値 `XX:XX:XX:XX:XX:XX`）。DFU用は `miui_bluetooth_store_pen_dfu_address` |
 | ② | ボンディング済みデバイスから名前一致（"focus pen" 含む・大小文字無視） | BLUETOOTH_CONNECT | 通常はここで解決される |
 | ③ | 接続中デバイス（`getConnectedDevices(GATT / HID_DEVICE)`） | BLUETOOTH_CONNECT | ペンはシステムの HOGP リンクで常時接続 |
 | ④ | BLE スキャン（8秒・名前一致 or アドバタイズ UUID `0xFE10`） | API31+: `BLUETOOTH_SCAN`（neverForLocation 推奨）/ 〜API30: `ACCESS_FINE_LOCATION` | ペンがシステム接続中はアドバタイズしないことが多く、最終手段 |
 
-- 実測: **①b（Secure設定）または②bonded で即解決**（`pen resolved: 28:CE:15:2B:CF:20 via ...`）
+- 実測: **①b（Secure設定）または②bonded で即解決**（`pen resolved: XX:XX:XX:XX:XX:XX via ...`）
 - 結果は `(BluetoothDevice?, how)` で main スレッドへ返却。`how` は `cache / secure-settings / bonded / connected / scan / scan-timeout / no-adapter`
 - `④` を使う場合は Manifest に `BLUETOOTH_SCAN` を追加し、実行時要求もホスト側で行うこと:
 
@@ -680,7 +680,7 @@ lifecycleScope.launch {
 **実機検証（2026-11-28）**:
 
 ```
-⑤[suspend] resolvePen = 28:CE:15:2B:CF:20
+⑤[suspend] resolvePen = XX:XX:XX:XX:XX:XX
 ⑤[suspend] awaitConnected = true
 ⑤[suspend] runInit = 20/20
 ⑤[suspend] awaitGesture(SQUEEZE) = 押し込み    ← ペン押し込みを suspend で待機→捕捉

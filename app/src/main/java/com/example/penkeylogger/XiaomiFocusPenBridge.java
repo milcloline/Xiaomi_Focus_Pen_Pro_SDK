@@ -21,7 +21,7 @@ import java.util.UUID;
  *
  * 使い方:
  *   XiaomiFocusPenBridge pen = new XiaomiFocusPenBridge(ctx, listener);
- *   pen.connect("28:CE:15:2B:CF:20");
+ *   pen.connect("00:11:22:33:44:55");
  *   pen.vibrate(XiaomiFocusPenBridge.HAPTIC_CLICK);
  */
 public class XiaomiFocusPenBridge {

@@ -403,6 +403,7 @@ class PenGattLinkTest {
     }
 
     private companion object {
-        const val ADDR = "28:CE:15:2B:CF:20"
+        /** テスト用のダミーアドレス（有効な MAC 形式。実機のアドレスは載せない） */
+        const val ADDR = "00:11:22:33:44:55"
     }
 }

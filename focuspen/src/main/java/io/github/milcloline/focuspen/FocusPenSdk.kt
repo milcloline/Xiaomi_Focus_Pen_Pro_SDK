@@ -56,7 +56,7 @@ import kotlin.coroutines.resume
  * ▼最小の使い方
  * ```kotlin
  * val pen = FocusPenSdk(context, object : FocusPenSdk.Listener {})
- * pen.connect("28:CE:15:2B:CF:20")
+ * pen.connect("00:11:22:33:44:55")
  * pen.bindEngine()   // 登録 + TouchFilm/Posture 有効化まで自動
  *
  * // Activity で:
@@ -924,7 +924,7 @@ class FocusPenSdk(
         }
 
         // ①b システム設定に記録されたペンアドレス（miui_bluetooth_store_pen_address。
-        //     BT 権限なしで読める）。実測: 28:CE:15:2B:CF:20 が保存されている
+        //     BT 権限なしで読める）。実測: ペンのアドレス（XX:XX:XX:XX:XX:XX）が保存されている
         try {
             Settings.Secure.getString(
                 appCtx.contentResolver, "miui_bluetooth_store_pen_address"

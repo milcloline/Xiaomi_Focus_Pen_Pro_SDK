@@ -22,7 +22,8 @@ public class MainActivity extends Activity
         implements XiaomiFocusPenBridge.Listener {
 
     private static final String TAG = "PenKey";
-    private static final String PEN_ADDRESS = "28:CE:15:2B:CF:20";
+    /** テスト用ダミー（有効な MAC 形式。実機のアドレスは connectAuto() で自動解決する） */
+    private static final String PEN_ADDRESS = "00:11:22:33:44:55";
     private static final int REQ_PERMISSION = 1;
     private static final int REQ_SHIZUKU = 2;
 

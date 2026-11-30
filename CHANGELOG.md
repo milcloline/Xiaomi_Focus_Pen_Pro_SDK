@@ -17,6 +17,9 @@
   version and may break on a system update. README now notes that GitHub Packages
   needs a token to resolve even for public repos and that JitPack / Maven Central are
   alternatives.
+- The measured pen MAC address is redacted from docs, KDoc and samples: prose/log
+  excerpts use `XX:XX:XX:XX:XX:XX`, code and tests use the valid dummy
+  `00:11:22:33:44:55` (git history is untouched).
 
 ### Fixed
 - `vibrate()` mis-fired `onGestureEvent(0xDE)` on every haptic: the expected ACK for the

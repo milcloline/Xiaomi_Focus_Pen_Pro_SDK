@@ -31,6 +31,9 @@
   `requestMtu` returning false falls through to `discoverServices` immediately, and a
   missing `onMtuChanged` response falls through after a 2 s timeout. MTU stays
   best-effort (writes work at the default MTU).
+- `connectPen()` (and therefore `startUp()`) now tears the BLE link down when the
+  connection attempt times out, so a pending `autoConnect=true` connection is not left
+  dangling with nobody waiting for it. Plain `connect()` behaviour is unchanged.
 
 ## 1.1.0
 

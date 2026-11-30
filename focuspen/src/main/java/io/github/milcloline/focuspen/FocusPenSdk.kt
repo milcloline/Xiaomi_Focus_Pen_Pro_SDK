@@ -781,7 +781,12 @@ class FocusPenSdk(
     suspend fun connectPen(timeoutMs: Long = 20_000): BluetoothDevice? {
         val dev = resolvePen(minOf(timeoutMs, 12_000)) ?: return null
         connect(dev.address)
-        return if (awaitConnected(timeoutMs)) dev else null
+        if (awaitConnected(timeoutMs)) return dev
+        // autoConnect=true の保留接続を残すと誰も待っていない再接続試行が続くため切る。
+        // ※通常の connect() の autoConnect 挙動（切断後の自動再接続）は変えない
+        PenLog.w(TAG, "connectPen: timeout → 保留接続を切断")
+        link.disconnect()
+        return null
     }
 
     /** GATT 接続確立（notify 購読完了）を待つ。既に接続済みなら即 true */

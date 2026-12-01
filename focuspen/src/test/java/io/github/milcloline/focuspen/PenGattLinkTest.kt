@@ -119,8 +119,8 @@ class PenGattLinkTest {
         fake.connected()
         assertEquals("mtu:517", fake.calls.last())
 
-        Thread.sleep(400)   // onMtuChanged が来ないままタイムアウト
-        assertEquals("discover", fake.calls.last())
+        // onMtuChanged が来ないままタイムアウト → discover（固定 sleep ではなく条件をポーリング）
+        assertTrue("discover after the mtu timeout", awaitUntil { fake.calls.last() == "discover" })
     }
 
     @Test
@@ -130,8 +130,11 @@ class PenGattLinkTest {
         fake.connected()
         assertEquals("mtu:517", fake.calls.last())
 
-        Thread.sleep(400)   // onMtuChanged が来ないままタイムアウト → discover
-        assertEquals(1, fake.calls.count { it == "discover" })
+        // onMtuChanged が来ないままタイムアウト → discover
+        assertTrue(
+            "discover after the mtu timeout",
+            awaitUntil { fake.calls.count { it == "discover" } == 1 },
+        )
 
         // タイムアウト後に遅れて届いた onMtuChanged は discover をやり直さない
         fake.mtuChanged()
@@ -395,6 +398,16 @@ class PenGattLinkTest {
     }
 
     // ------------------------------------------------------------
+
+    /** [condition] が真になるまで最大 [timeoutMs]、10ms 刻みで待つ（固定 sleep は遅いホストで落ちる） */
+    private fun awaitUntil(timeoutMs: Long = 2_000, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return true
+            Thread.sleep(10)
+        }
+        return condition()
+    }
 
     private fun ready() {
         assertTrue(link.connect(ADDR))

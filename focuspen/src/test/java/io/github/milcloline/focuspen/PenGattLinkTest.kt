@@ -296,9 +296,9 @@ class PenGattLinkTest {
         recorder.awaitWrites(fake, 1)   // 書き込みタスクが期待 ACK を設定するのを待つ
 
         // 実測: vibrate（0x5E）の期待 ACK は 0xDE（EVT_GEST_START と同バイト）
-        assertTrue(link.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+        assertTrue(link.consumeAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
         // 一致しないフレーム（ホバー E2 など）はイベントとして流してよい
-        assertFalse(link.isAwaitedAck(byteArrayOf(0xE2.toByte(), 0x00)))
+        assertFalse(link.consumeAwaitedAck(byteArrayOf(0xE2.toByte(), 0x00)))
     }
 
     @Test
@@ -331,10 +331,10 @@ class PenGattLinkTest {
 
         assertTrue(shortLink.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
         shortRecorder.awaitWrites(fake, 1)
-        assertTrue(shortLink.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+        assertTrue(shortLink.consumeAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
 
         Thread.sleep(120)   // 窓（60ms）の期限切れ
-        assertFalse(shortLink.isAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
+        assertFalse(shortLink.consumeAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
     }
 
     @Test

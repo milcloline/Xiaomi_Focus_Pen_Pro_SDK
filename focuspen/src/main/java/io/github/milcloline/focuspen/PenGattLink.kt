@@ -167,9 +167,14 @@ internal class PenGattLink(
      * true のフレームは ACK として扱い、typed イベント（onGestureEvent / onSqueeze 等）
      * に**流さないこと**。生フレーム（onRawFe12Frame）への配送は従来どおり行う。
      *
+     * 一致したら ACK として**消費**し、その場で ACK 待ち窓を閉じる（[ackWindowUntilNanos] = 0）。
+     * 同じ書き込みに対する 2 個目以降のフレームは ACK にならないので、窓の残り時間だけ
+     * 実イベント（例: `DE` = EVT_GEST_START）が typed イベントから落ちることはない。
+     * 呼び出しは 1 フレームにつき 1 回まで。
+     *
      * ★実測例: vibrate（`5E`）の ACK `DE` は EVT_GEST_START（0xDE）と同バイト。
      */
-    fun isAwaitedAck(value: ByteArray): Boolean {
+    fun consumeAwaitedAck(value: ByteArray): Boolean {
         val until = ackWindowUntilNanos
         if (until == 0L || System.nanoTime() > until) return false
         val expected = expectedAckByte
@@ -305,7 +310,7 @@ internal class PenGattLink(
             // 取りこぼさないようにする。ACK は 1 コマンド 1 フレームなので古い分は不要）
             while (!ackQueue.offer(value)) ackQueue.poll()
         }
-        delegate.onFrame(value, isAwaitedAck(value))
+        delegate.onFrame(value, consumeAwaitedAck(value))
     }
 
     private fun subscribeNext(idx: Int) {

@@ -6,6 +6,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * BLE の接続状態遷移・購読順・書き込み直列化・ACK 照合を持つ。Android 非依存。
@@ -84,8 +85,11 @@ internal class PenGattLink(
      *
      * MTU 応答・requestMtu の失敗・タイムアウトのどの経路から来ても discover を
      * 1 回に固定する。タイムアウト後に onMtuChanged が遅れて届いても二重に走らない。
+     *
+     * GATT スレッド（[onMtuChanged]）とタイマースレッド（MTU タイムアウト）から
+     * 同時に呼ばれ得るため、確認と更新は [AtomicBoolean.compareAndSet] で 1 回に絞る。
      */
-    @Volatile private var discoverRequested = false
+    private val discoverRequested = AtomicBoolean(false)
 
     private fun newWriteExec() = Executors.newSingleThreadExecutor { r -> Thread(r, "pen-write") }
     private fun newTimer() = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "pen-timer") }
@@ -206,8 +210,9 @@ internal class PenGattLink(
 
     /** DISCOVERING のあいだ 1 回だけ discoverServices を呼ぶ */
     private fun discoverOnce() {
-        if (state != State.DISCOVERING || discoverRequested) return
-        discoverRequested = true
+        if (state != State.DISCOVERING) return
+        // 複数スレッドから同時に来ても、CAS に勝った 1 回だけが discoverServices を呼ぶ
+        if (!discoverRequested.compareAndSet(false, true)) return
         try { transport.discoverServices() } catch (_: SecurityException) {}
     }
 
@@ -228,7 +233,7 @@ internal class PenGattLink(
     // ============================================================
 
     override fun onConnected() {
-        discoverRequested = false   // 接続ごとに discover は 1 回だけ
+        discoverRequested.set(false)   // 接続ごとに discover は 1 回だけ
         setState(State.DISCOVERING)
         // MTU はベストエフォート。要求が受け付けられない場合は即 discover へ進む
         val requested = try { transport.requestMtu(517) } catch (_: SecurityException) { false }

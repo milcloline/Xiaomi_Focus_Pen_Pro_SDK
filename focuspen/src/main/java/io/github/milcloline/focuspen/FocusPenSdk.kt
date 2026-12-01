@@ -512,11 +512,11 @@ class FocusPenSdk(
                     // READY 以外（CONNECTING/DISCOVERING/SUBSCRIBING）でも IDLE に戻す。
                     // READY のときだけ戻すと、connect() の再入ガード（state != IDLE で早期
                     // return）と BT ON 復旧（IDLE のときだけ再接続）が噛み合って復旧できない。
+                    // markDisconnected() は既に IDLE なら何もしない（setState が同値なら通知しない）
+                    // ので、状態を問わず呼んでよい。
                     val wasReady = link.isReady
-                    if (link.state != PenGattLink.State.IDLE) {
-                        link.markDisconnected()
-                        if (wasReady) main.post { listener.onPenDisconnected() }
-                    }
+                    link.markDisconnected()
+                    if (wasReady) main.post { listener.onPenDisconnected() }
                 }
             }
         }

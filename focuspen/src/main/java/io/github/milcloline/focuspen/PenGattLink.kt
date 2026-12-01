@@ -170,7 +170,12 @@ internal class PenGattLink(
         if (until == 0L || System.nanoTime() > until) return false
         val expected = expectedAckByte
         if (expected < 0 || value.isEmpty()) return false
-        return (value[0].toInt() and 0xFF) == expected
+        if ((value[0].toInt() and 0xFF) != expected) return false
+        // 一致した 1 フレームだけを ACK として扱い、窓を閉じる。
+        // 開けたままにすると、その後に来た同バイトの実イベント（例: DE = EVT_GEST_START）まで
+        // 窓の残り時間（既定 1.2 秒）だけ typed イベントから落ちてしまう。
+        ackWindowUntilNanos = 0L
+        return true
     }
 
     /** ACK を待つ。先頭バイトが「コマンド先頭バイト | 0x80」のフレームだけを採用する */

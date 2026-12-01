@@ -302,6 +302,22 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `only the first frame matching the awaited ack is suppressed`() {
+        ready()
+        assertTrue(link.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
+        recorder.awaitWrites(fake, 1)
+
+        // vibrate 直後の ACK（実測 DE）は typed イベントから抑止される
+        fake.notification(PenUuids.CHR_FE12, 0xDE, 0x00)
+        // 一致した時点で窓は閉じるので、その後 1.2 秒以内の 2 個目の DE は配送される
+        fake.notification(PenUuids.CHR_FE12, 0xDE, 0x00)
+
+        assertEquals(2, recorder.frames.size)   // 生フレームは両方届く
+        assertEquals(1, recorder.typedFrames.size)
+        assertArrayEquals(byteArrayOf(0xDE.toByte(), 0x00), recorder.typedFrames[0])
+    }
+
+    @Test
     fun `awaited ack detection expires with the window`() {
         val shortRecorder = Recorder()
         val shortLink = PenGattLink(fake, shortRecorder, ackEventWindowMs = 60)
@@ -395,6 +411,8 @@ class PenGattLinkTest {
         val events = LinkedBlockingQueue<String>()
         val errors = CopyOnWriteArrayList<Pair<Int, String>>()
         val frames = CopyOnWriteArrayList<ByteArray>()
+        /** isAwaitedAck=false（typed イベントとして流れた）フレーム */
+        val typedFrames = CopyOnWriteArrayList<ByteArray>()
         val batteries = CopyOnWriteArrayList<Int>()
         val states = CopyOnWriteArrayList<PenGattLink.State>()
 
@@ -408,6 +426,7 @@ class PenGattLinkTest {
 
         override fun onFrame(value: ByteArray, isAwaitedAck: Boolean) {
             frames += value
+            if (!isAwaitedAck) typedFrames += value
         }
 
         override fun onBattery(levelPercent: Int) {

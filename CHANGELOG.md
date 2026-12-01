@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0
+
 ### Added
 - 英語版仕様書 `FocusPenProSDK/SDK_SPEC_en.md` を追加。英語 README（`README.md`）の参照先を英語版へ差し替え、日本語 README（`README_ja.md`）は従来どおり `SDK_SPEC.md`（日本語）を参照する。両仕様書の先頭に相互リンクを追加。
 

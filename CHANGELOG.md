@@ -7,6 +7,7 @@
 
 ### Fixed
 - Bluetooth OFF の通知（`STATE_OFF` / `STATE_TURNING_OFF`）が `link.isReady` のときしかリンクを IDLE に戻さなかったため、CONNECTING / DISCOVERING / SUBSCRIBING 中に BT が切れると復旧できなくなっていた。`connect()` の再入ガード（`state != IDLE` で早期 return）と BT ON 復旧（IDLE のときだけ再接続）が噛み合い、`state` が非 IDLE のまま残ると再接続も `connect()` も走らない。READY 以外でも `markDisconnected()` で IDLE に戻し、`onPenDisconnected` は READY から落ちたときだけ通知するようにした。
+- MTU 応答（`onMtuChanged`）がタイムアウト後に遅れて届くと `discoverServices` が二重に走り、READY に達した後でも DISCOVERING へ状態が後退していた。接続ごとの `discoverRequested` フラグで discover を 1 回に固定し（`requestMtu` が false のときと MTU タイムアウトも同じ経路）、`onMtuChanged` は DISCOVERING かつ未 discover のときだけ処理するようにした（`setState(DISCOVERING)` もしない）。
 
 ## 1.1.1
 

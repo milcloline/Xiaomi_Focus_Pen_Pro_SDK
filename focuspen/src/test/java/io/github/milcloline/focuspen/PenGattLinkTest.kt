@@ -124,6 +124,34 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `late mtu response after the timeout does not discover twice nor regress from ready`() {
+        val shortLink = PenGattLink(fake, Recorder(), mtuTimeoutMs = 100)
+        assertTrue(shortLink.connect(ADDR))
+        fake.connected()
+        assertEquals("mtu:517", fake.calls.last())
+
+        Thread.sleep(400)   // onMtuChanged が来ないままタイムアウト → discover
+        assertEquals(1, fake.calls.count { it == "discover" })
+
+        // タイムアウト後に遅れて届いた onMtuChanged は discover をやり直さない
+        fake.mtuChanged()
+        assertEquals(1, fake.calls.count { it == "discover" })
+        assertEquals(PenGattLink.State.DISCOVERING, shortLink.state)
+
+        // discover が 1 回だけなので購読は通常どおり進み READY になる
+        fake.discovered()
+        fake.descriptorWritten(PenUuids.CHR_FE12)
+        fake.descriptorWritten(PenUuids.CHR_BAT)
+        assertEquals(PenGattLink.State.READY, shortLink.state)
+
+        // READY 後の onMtuChanged も状態を後退させない
+        fake.mtuChanged()
+        assertEquals(PenGattLink.State.READY, shortLink.state)
+        assertTrue(shortLink.isReady)
+        assertEquals(1, fake.calls.count { it == "discover" })
+    }
+
+    @Test
     fun `missing pen service reports an error and never becomes ready`() {
         fake.services = PenGattServices(hasCommand = false, hasEvents = false, hasBattery = false)
         assertTrue(link.connect(ADDR))

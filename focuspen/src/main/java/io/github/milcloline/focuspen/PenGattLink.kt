@@ -79,6 +79,14 @@ internal class PenGattLink(
     /** MTU 応答待ちのタイムアウト（onMtuChanged が来ないリンクでも discover に進める） */
     @Volatile private var mtuTimeoutFuture: ScheduledFuture<*>? = null
 
+    /**
+     * この接続で discoverServices を要求済みか（[onConnected] で false に戻す）。
+     *
+     * MTU 応答・requestMtu の失敗・タイムアウトのどの経路から来ても discover を
+     * 1 回に固定する。タイムアウト後に onMtuChanged が遅れて届いても二重に走らない。
+     */
+    @Volatile private var discoverRequested = false
+
     private fun newWriteExec() = Executors.newSingleThreadExecutor { r -> Thread(r, "pen-write") }
     private fun newTimer() = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "pen-timer") }
 
@@ -187,10 +195,15 @@ internal class PenGattLink(
     private fun scheduleMtuTimeout() {
         cancelMtuTimeout()
         mtuTimeoutFuture = timer.schedule({
-            if (state == State.DISCOVERING) {
-                try { transport.discoverServices() } catch (_: SecurityException) {}
-            }
+            discoverOnce()
         }, mtuTimeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** DISCOVERING のあいだ 1 回だけ discoverServices を呼ぶ */
+    private fun discoverOnce() {
+        if (state != State.DISCOVERING || discoverRequested) return
+        discoverRequested = true
+        try { transport.discoverServices() } catch (_: SecurityException) {}
     }
 
     private fun cancelMtuTimeout() {
@@ -210,11 +223,12 @@ internal class PenGattLink(
     // ============================================================
 
     override fun onConnected() {
+        discoverRequested = false   // 接続ごとに discover は 1 回だけ
         setState(State.DISCOVERING)
         // MTU はベストエフォート。要求が受け付けられない場合は即 discover へ進む
         val requested = try { transport.requestMtu(517) } catch (_: SecurityException) { false }
         if (!requested) {
-            try { transport.discoverServices() } catch (_: SecurityException) {}
+            discoverOnce()
             return
         }
         // 応答（onMtuChanged）が来ない端末・リンクでも discover に進めるようタイムアウトを張る
@@ -234,9 +248,10 @@ internal class PenGattLink(
 
     override fun onMtuChanged(mtu: Int, status: Int) {
         cancelMtuTimeout()
-        // status != 0（MTU 交渉失敗）でもデフォルト MTU で続行する（書き込みは可能）
-        setState(State.DISCOVERING)
-        try { transport.discoverServices() } catch (_: SecurityException) {}
+        // status != 0（MTU 交渉失敗）でもデフォルト MTU で続行する（書き込みは可能）。
+        // タイムアウト経由で discover 済み、または READY 以降に遅れて届いた場合は無視する
+        // （ここで setState(DISCOVERING) すると READY から状態が後退する）
+        discoverOnce()
     }
 
     override fun onServicesDiscovered(status: Int, services: PenGattServices) {

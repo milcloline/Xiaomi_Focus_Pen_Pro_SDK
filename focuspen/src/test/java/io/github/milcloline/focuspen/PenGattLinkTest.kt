@@ -424,7 +424,7 @@ class PenGattLinkTest {
         val events = LinkedBlockingQueue<String>()
         val errors = CopyOnWriteArrayList<Pair<Int, String>>()
         val frames = CopyOnWriteArrayList<ByteArray>()
-        /** isAwaitedAck=false（typed イベントとして流れた）フレーム */
+        /** isAck=false（typed イベントとして流れた）フレーム */
         val typedFrames = CopyOnWriteArrayList<ByteArray>()
         val batteries = CopyOnWriteArrayList<Int>()
         val states = CopyOnWriteArrayList<PenGattLink.State>()
@@ -437,9 +437,9 @@ class PenGattLinkTest {
             events += "disconnected"
         }
 
-        override fun onFrame(value: ByteArray, isAwaitedAck: Boolean) {
+        override fun onFrame(value: ByteArray, isAck: Boolean) {
             frames += value
-            if (!isAwaitedAck) typedFrames += value
+            if (!isAck) typedFrames += value
         }
 
         override fun onBattery(levelPercent: Int) {

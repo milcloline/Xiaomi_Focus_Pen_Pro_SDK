@@ -10,7 +10,7 @@
 - MTU 応答（`onMtuChanged`）がタイムアウト後に遅れて届くと `discoverServices` が二重に走り、READY に達した後でも DISCOVERING へ状態が後退していた。接続ごとの `discoverRequested` フラグで discover を 1 回に固定し（`requestMtu` が false のときと MTU タイムアウトも同じ経路）、`onMtuChanged` は DISCOVERING かつ未 discover のときだけ処理するようにした（`setState(DISCOVERING)` もしない）。
 - `startUp()` が「一度でも init を走らせたか」（`initWasRun`）で init をスキップしていたため、途中で失敗しても再試行でやり直さなかった。init の成否を `initOk`（全コマンド ACK のときだけ true）で別管理し、失敗後の `startUp()` は init をやり直すようにした。BT 復帰時の自動 init も同じ判定で更新される。
 - 切断（`PenGattLink.Delegate.onDisconnected` / 明示 `disconnect()`）で `initOk` を false に戻すようにした。従来は一度 init が全 ACK で完了すると、再接続後の `startUp()` が init をスキップしていた。
-- `isAwaitedAck` が期待 ACK と一致する最初のフレームを返した時点で ACK 窓を閉じるようにした。従来は窓を開けたままにしていたため、その後に来た同バイトの実イベント（`DE` = `EVT_GEST_START`）まで窓の残り時間（既定 1.2 秒）だけ typed イベントから落ちていた。
+- `consumeAwaitedAck`（旧 `isAwaitedAck`）が期待 ACK と一致する最初のフレームを返した時点で ACK 窓を閉じるようにした。従来は窓を開けたままにしていたため、その後に来た同バイトの実イベント（`DE` = `EVT_GEST_START`）まで窓の残り時間（既定 1.2 秒）だけ typed イベントから落ちていた。
 
 ## 1.1.1
 

@@ -36,8 +36,8 @@ internal class PenGattLink(
         /** notify 購読まで完了（実機では init 再生のトリガー） */
         fun onReady()
         fun onDisconnected()
-        /** fe12 フレーム（ACK 含む）。isAwaitedAck=true は書き込み直後の期待 ACK（typed イベントに流さない） */
-        fun onFrame(value: ByteArray, isAwaitedAck: Boolean)
+        /** fe12 フレーム（ACK 含む）。isAck=true は書き込み直後の期待 ACK を消費したフレーム（typed イベントに流さない） */
+        fun onFrame(value: ByteArray, isAck: Boolean)
         fun onBattery(levelPercent: Int)
         fun onError(status: Int, message: String)
         /** 接続状態が変わった（購読完了で READY） */

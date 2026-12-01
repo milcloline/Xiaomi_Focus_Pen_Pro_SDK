@@ -323,7 +323,7 @@ class FocusPenSdk(
                 }
             }
 
-            override fun onFrame(value: ByteArray, isAwaitedAck: Boolean) {
+            override fun onFrame(value: ByteArray, isAck: Boolean) {
                 val b0 = value[0].toInt() and 0xFF
                 // 生フレーム（ACK 含む全て）を観察用に配送（IMU 50Hz では重いので停止可能に）
                 if (emitRawFrames) main.post { listener.onRawFe12Frame(value.copyOf()) }
@@ -334,7 +334,7 @@ class FocusPenSdk(
                 // 直前に書いたコマンドの ACK 待ち窓内のフレームは typed イベントに流さない。
                 // ★実測（2026-11-30）: vibrate（`5E`）の ACK `DE` が EVT_GEST_START（0xDE）と
                 //   同バイトで、振動のたびに onGestureEvent(0xDE) が誤発火する
-                if (isAwaitedAck) return
+                if (isAck) return
                 when (b0) {
                     EVT_SQUEEZE -> if (value.size >= 2) {
                         val down = value[1] == 0x01.toByte()

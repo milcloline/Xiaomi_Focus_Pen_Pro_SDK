@@ -507,9 +507,13 @@ class FocusPenSdk(
                     }, 1200)
                 }
                 BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
-                    if (link.isReady) {
+                    // READY 以外（CONNECTING/DISCOVERING/SUBSCRIBING）でも IDLE に戻す。
+                    // READY のときだけ戻すと、connect() の再入ガード（state != IDLE で早期
+                    // return）と BT ON 復旧（IDLE のときだけ再接続）が噛み合って復旧できない。
+                    val wasReady = link.isReady
+                    if (link.state != PenGattLink.State.IDLE) {
                         link.markDisconnected()
-                        main.post { listener.onPenDisconnected() }
+                        if (wasReady) main.post { listener.onPenDisconnected() }
                     }
                 }
             }

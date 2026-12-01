@@ -74,6 +74,22 @@ class PenGattLinkTest {
     }
 
     @Test
+    fun `mark disconnected from discovering returns to idle so connect can restart`() {
+        assertTrue(link.connect(ADDR))
+        fake.connected()
+        assertEquals(PenGattLink.State.DISCOVERING, link.state)
+        assertFalse(link.isReady)
+
+        // BT OFF 相当: READY でなくても IDLE に戻す（READY のときだけ戻すと復旧できない）
+        link.markDisconnected()
+        assertEquals(PenGattLink.State.IDLE, link.state)
+
+        // connect() の再入ガード（state != IDLE で早期 return）に引っかからず張り直せる
+        assertTrue(link.connect(ADDR))
+        assertEquals(PenGattLink.State.CONNECTING, link.state)
+    }
+
+    @Test
     fun `battery subscription is skipped when the battery service is absent`() {
         fake.services = PenGattServices(hasCommand = true, hasEvents = true, hasBattery = false)
         assertTrue(link.connect(ADDR))

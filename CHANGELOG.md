@@ -5,6 +5,9 @@
 ### Changed
 - 振動パターンを実機体感に合わせて整理：`HAPTIC_MEDIUM_1`（`0x04`、トンと下に振動）/ `HAPTIC_MEDIUM_2`（`0x05`、タンと上に振動）として再定義。実測では `5E 02 xx 80` の ACK は `0x00`〜`0x7F` で返るが、実際に振動するのは `0x03`（強い短いクリック）/ `0x04`（トンと下）/ `0x05`（タンと上）のみ。`HAPTIC_MEDIUM_1` と `HAPTIC_MEDIUM_2` は強度は同等だが振動の向きが異なる。KDoc・SDK_SPEC に体感の説明を記載。
 
+### Fixed
+- Bluetooth OFF の通知（`STATE_OFF` / `STATE_TURNING_OFF`）が `link.isReady` のときしかリンクを IDLE に戻さなかったため、CONNECTING / DISCOVERING / SUBSCRIBING 中に BT が切れると復旧できなくなっていた。`connect()` の再入ガード（`state != IDLE` で早期 return）と BT ON 復旧（IDLE のときだけ再接続）が噛み合い、`state` が非 IDLE のまま残ると再接続も `connect()` も走らない。READY 以外でも `markDisconnected()` で IDLE に戻し、`onPenDisconnected` は READY から落ちたときだけ通知するようにした。
+
 ## 1.1.1
 
 ### Changed

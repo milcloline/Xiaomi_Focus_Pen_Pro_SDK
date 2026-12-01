@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- 英語版仕様書 `FocusPenProSDK/SDK_SPEC_en.md` を追加。英語 README（`README.md`）の参照先を英語版へ差し替え、日本語 README（`README_ja.md`）は従来どおり `SDK_SPEC.md`（日本語）を参照する。両仕様書の先頭に相互リンクを追加。
+
 ### Changed
 - 振動パターンを実機体感に合わせて整理：`HAPTIC_MEDIUM_1`（`0x04`、トンと下に振動）/ `HAPTIC_MEDIUM_2`（`0x05`、タンと上に振動）として再定義。実測では `5E 02 xx 80` の ACK は `0x00`〜`0x7F` で返るが、実際に振動するのは `0x03`（強い短いクリック）/ `0x04`（トンと下）/ `0x05`（タンと上）のみ。`HAPTIC_MEDIUM_1` と `HAPTIC_MEDIUM_2` は強度は同等だが振動の向きが異なる。KDoc・SDK_SPEC に体感の説明を記載。
 

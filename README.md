@@ -5,7 +5,7 @@
 An SDK that exposes every feature of the Xiaomi Focus Pen Pro.
 Works without root, without the Miui SDK, without Mi Canvas, and without Shizuku — from a normal app (UID 10xxx).
 
-See [`FocusPenProSDK/SDK_SPEC.md`](FocusPenProSDK/SDK_SPEC.md) for the full specification and all measured values.
+See [`FocusPenProSDK/SDK_SPEC_en.md`](FocusPenProSDK/SDK_SPEC_en.md) for the full specification and all measured values.
 
 > 日本語版: [README_ja.md](README_ja.md)
 
@@ -409,7 +409,8 @@ so hosts can call the coroutine API with `lifecycleScope.launch { … }` without
 │   ├── PenSmokeTest.kt                 ← minimal runnable example
 │   ├── FocusPenService.kt              ← foreground-service template
 │   ├── AndroidManifest.example.xml
-│   └── SDK_SPEC.md
+│   ├── SDK_SPEC.md                    ← Japanese specification
+│   └── SDK_SPEC_en.md                 ← English specification
 ├── sample/                             ← minimal Shizuku-free sample app
 ├── app/                                ← verification / debug app
 │   └── src/main/…
@@ -450,7 +451,7 @@ PencilEngine_TouchFilm: Client 25139 request touch film = true
 PencilEngine_Posture:   Client 25139 request pencil posture = true
 ```
 
-See [`FocusPenProSDK/SDK_SPEC.md`](FocusPenProSDK/SDK_SPEC.md) §9 for further verification logs.
+See [`FocusPenProSDK/SDK_SPEC_en.md`](FocusPenProSDK/SDK_SPEC_en.md) §9 for further verification logs.
 
 ---
 

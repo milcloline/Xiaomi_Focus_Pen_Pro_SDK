@@ -1,5 +1,7 @@
 # Xiaomi Focus Pen Pro SDK 仕様書
 
+> English: [SDK_SPEC_en.md](SDK_SPEC_en.md)
+
 **対象**: `:focuspen` ライブラリモジュール（`FocusPenSdk.kt` / `PenGattLink.kt` / `GattTransport.kt`）
 **検証環境**: Xiaomi `piano_global`（25091RP04G）/ Android 16（API 36）/ HyperOS
 **検証日**: 2026-11-27〜28（すべての数値は実機測定値）

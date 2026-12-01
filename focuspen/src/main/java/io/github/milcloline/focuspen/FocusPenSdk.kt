@@ -308,6 +308,8 @@ class FocusPenSdk(
             }
 
             override fun onDisconnected() {
+                // 切断後は init 済みではない（再接続後の startUp() で init をやり直す）
+                initOk = false
                 main.post { listener.onPenDisconnected() }
             }
 
@@ -444,6 +446,7 @@ class FocusPenSdk(
      */
     fun disconnect() {
         userDisconnected = true
+        initOk = false   // 次の startUp() で init をやり直す
         engineUnbind()
         link.disconnect()
     }

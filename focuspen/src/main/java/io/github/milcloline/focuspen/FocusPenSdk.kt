@@ -384,6 +384,8 @@ class FocusPenSdk(
     private var lastAddress: String? = null
     /** init スレッドで更新され、onReady（GATT スレッド）から参照されるため @Volatile */
     @Volatile private var initWasRun = false
+    /** 直近の init が全コマンド ACK で完了したか（失敗後の再試行でやり直すため initWasRun と分ける） */
+    @Volatile private var initOk = false
     private var btReceiverRegistered = false
     private var penVersionHex: String? = null   // init cmd#3 の ACK（バージョン照会）から取得
 
@@ -858,7 +860,7 @@ class FocusPenSdk(
         fun remain(): Long = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1)
         val dev = connectPen(remain()) ?: return false
         PenLog.i(TAG, "startUp: connected ${dev.address}")
-        if (!initWasRun) {
+        if (!initOk) {
             val res = runInit(remain()) ?: return false
             if (res.first < res.second) {
                 // 実機では 20/20 が確認済み。ACK を欠くなら初期化失敗として扱う。
@@ -1149,6 +1151,8 @@ class FocusPenSdk(
             PenLog.w(TAG, "init aborted at [${result.abortedAt + 1}/${seq.size}]: not ready")
         }
         PenLog.i(TAG, "init done: ${result.acked}/${seq.size} ACKed session=${session.toHex()}")
+        // 全 ACK のときだけ「init 済み」とする（失敗後の startUp() でやり直すため）
+        initOk = result.acked == seq.size
         main.post {
             listener.onInitComplete(result.acked, seq.size)   // 一括待ちはここが合図
             onDone?.invoke(result.acked, seq.size)

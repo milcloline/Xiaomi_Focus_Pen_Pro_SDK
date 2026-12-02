@@ -1394,6 +1394,13 @@ class FocusPenSdk(
         const val HAPTIC_MEDIUM_1: Byte = 0x04
         /** タンと上に振動（弱い、やや長い。HAPTIC_MEDIUM_1 と同程度だが方向が異なる） */
         const val HAPTIC_MEDIUM_2: Byte = 0x05
+        /** 1.1.x までの名前。[HAPTIC_MEDIUM_1]（0x04）の別名 */
+        @Deprecated(
+            "Renamed to HAPTIC_MEDIUM_1 (same 0x04 pattern)",
+            ReplaceWith("HAPTIC_MEDIUM_1", "io.github.milcloline.focuspen.FocusPenSdk"),
+            DeprecationLevel.WARNING,
+        )
+        const val HAPTIC_MEDIUM: Byte = HAPTIC_MEDIUM_1
 
         // ---- PencilEngine ----
         private const val ENGINE_PACKAGE = "com.xiaomi.touchservice"

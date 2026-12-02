@@ -150,12 +150,12 @@ dependencies {
 **Option B — local Maven or a raw AAR**
 
 ```bash
-./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.2.0
+./gradlew :focuspen:publishToMavenLocal   # io.github.milcloline:focuspen:1.2.1
 ```
 
 ```groovy
 repositories { mavenLocal() }
-dependencies { implementation 'io.github.milcloline:focuspen:1.2.0' }
+dependencies { implementation 'io.github.milcloline:focuspen:1.2.1' }
 ```
 
 Or copy `focuspen/build/outputs/aar/focuspen-release.aar` into `libs/` and use
@@ -393,7 +393,7 @@ so hosts can call the coroutine API with `lifecycleScope.launch { … }` without
 ```
 .
 ├── focuspen/                           ← SDK library module (AAR)
-│   ├── build.gradle                    ← namespace + publishing (io.github.milcloline:focuspen:1.2.0)
+│   ├── build.gradle                    ← namespace + publishing (io.github.milcloline:focuspen:1.2.1)
 │   ├── consumer-rules.pro              ← R8 rules applied to host apps
 │   └── src/
 │       ├── main/

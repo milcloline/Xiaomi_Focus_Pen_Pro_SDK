@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+## 1.2.1
+
 ### Changed
 - 1.1.x の `HAPTIC_MEDIUM` を `HAPTIC_MEDIUM_1`（`0x04`）の `@Deprecated` エイリアスとして復活させた（`DeprecationLevel.WARNING` / `ReplaceWith` 付き）。1.2.0 の改名で 1.1.x からのソース互換が切れていたため。未リリースだった `HAPTIC_SOFT_LONG`（`0x05`）はエイリアスを残さない。
+- `HAPTIC_MEDIUM` の `ReplaceWith` 式を `FocusPenSdk.HAPTIC_MEDIUM_1` に修飾した。素の `HAPTIC_MEDIUM_1` は `FocusPenSdk` の外では解決できず、IDE のクイックフィックスが未解決参照になっていた。
 
 ### Fixed
 - Bluetooth OFF の通知（`STATE_OFF` / `STATE_TURNING_OFF`）で `link.markDisconnected()` と同時に `initOk` を false に戻すようにした。従来は `onDisconnected` 経由でしか戻らず、その通知が来ない BT OFF では BT ON 復旧後の `startUp()` が init をスキップしていた。

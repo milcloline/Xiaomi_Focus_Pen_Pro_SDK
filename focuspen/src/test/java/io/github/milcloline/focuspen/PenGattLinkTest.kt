@@ -321,7 +321,7 @@ class PenGattLinkTest {
     }
 
     @Test
-    fun `awaited ack detection expires with the window`() {
+    fun `awaited ack window expires so a later frame is not treated as the ack`() {
         val shortRecorder = Recorder()
         val shortLink = PenGattLink(fake, shortRecorder, ackEventWindowMs = 60)
         assertTrue(shortLink.connect(ADDR))
@@ -334,8 +334,8 @@ class PenGattLinkTest {
 
         assertTrue(shortLink.write(byteArrayOf(0x5E, 0x02, 0x03, 0x80.toByte())))
         shortRecorder.awaitWrites(fake, 1)
-        assertTrue(shortLink.consumeAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
-
+        // 窓の内側で一致すること自体は「frame matching the awaited ack …」が確認する。
+        // ここでは窓を消費せずに、期限切れ後は ACK として扱わないことだけを見る。
         Thread.sleep(120)   // 窓（60ms）の期限切れ
         assertFalse(shortLink.consumeAwaitedAck(byteArrayOf(0xDE.toByte(), 0x00)))
     }

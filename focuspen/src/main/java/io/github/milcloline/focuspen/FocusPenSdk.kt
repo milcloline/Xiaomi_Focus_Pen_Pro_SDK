@@ -1397,7 +1397,7 @@ class FocusPenSdk(
         /** 1.1.x までの名前。[HAPTIC_MEDIUM_1]（0x04）の別名 */
         @Deprecated(
             "Renamed to HAPTIC_MEDIUM_1 (same 0x04 pattern)",
-            ReplaceWith("HAPTIC_MEDIUM_1", "io.github.milcloline.focuspen.FocusPenSdk"),
+            ReplaceWith("FocusPenSdk.HAPTIC_MEDIUM_1", "io.github.milcloline.focuspen.FocusPenSdk"),
             DeprecationLevel.WARNING,
         )
         const val HAPTIC_MEDIUM: Byte = HAPTIC_MEDIUM_1

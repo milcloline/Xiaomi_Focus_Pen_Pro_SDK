@@ -267,7 +267,7 @@ fe12 に返る ACK の**先頭バイト = コマンド先頭バイト | 0x80**�
 | 振動（MEDIUM_2） | `5E 02 05 80` | `vibrate(HAPTIC_MEDIUM_2)` — タンと上に振動、弱い長め。MEDIUM_1 と同程度だが方向が異なる（実機体感確認済み） |
 
 `HAPTIC_MEDIUM` は 1.1.x の名前で、`HAPTIC_MEDIUM_1`（`0x04`）の `@Deprecated` エイリアス
-（`DeprecationLevel.WARNING`・`ReplaceWith("HAPTIC_MEDIUM_1")`）として残している。新規コードは
+（`DeprecationLevel.WARNING`・`ReplaceWith("FocusPenSdk.HAPTIC_MEDIUM_1")`）として残している。新規コードは
 `HAPTIC_MEDIUM_1` を使うこと。`HAPTIC_SOFT_LONG`（`0x05`）は未リリースのまま改名されたため
 エイリアスは無い。
 | ※他の pattern | `5E 02 xx 80` | ACK は返るが振動しない（0x03/0x04/0x05 以外は無反応） |

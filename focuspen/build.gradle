@@ -58,6 +58,14 @@ apiValidation {
     ignoredPackages.add('com.xiaomi.touchservice')
 }
 
+// `apiDump` は `apiCheck` が入力として読む `api/*.api` をその場で書き換える。両方を同じ
+// Gradle 実行に含めると順序が未定義になり構成検証で失敗するため、ダンプ更新 → 検証の順に
+// 固定する（CI は `apiCheck` 単独なので、ダンプ未更新の検出はそのまま働く）。
+// タスクは検証プラグインが遅延生成するため configureEach で拾う
+tasks.configureEach {
+    if (name == 'apiCheck') mustRunAfter('apiDump')
+}
+
 dokkaHtml {
     moduleName.set('focuspen')
 }

@@ -324,7 +324,7 @@ class MyActivity : Activity() {
 | `isBleConnected(): Boolean` | 接続状態 |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | 20 コマンドの init 再生（全 ACK 待ち） |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100`（ACK は返るが IMU は届かない） |
-| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM`） |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | 振動（`HAPTIC_CLICK` / `HAPTIC_MEDIUM_1` / `HAPTIC_MEDIUM_2`） |
 | `sendRawCommand(bytes: ByteArray): Boolean` | 任意の fe11 コマンド送信（未接続・準備未完了なら false） |
 | `missingPermissions(forScan: Boolean = false)` | 欠けている実行時権限（スキャン経路を使う場合のみ `forScan = true`） |
 | `close()` | レシーバ / ContentObserver / 書き込みスレッド / engine を解放（`onDestroy` から呼ぶ）。`AutoCloseable` 実装 |

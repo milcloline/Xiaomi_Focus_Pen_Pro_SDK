@@ -270,6 +270,10 @@ Note: a swipe is `DE-00` → about 100 ms later → `D0-00`. A double tap is `DE
 | Haptics (click) | `5E 02 03 80` | `vibrate(HAPTIC_CLICK)` — strong short click (confirmed by feel on device) |
 | Haptics (MEDIUM_1) | `5E 02 04 80` | `vibrate(HAPTIC_MEDIUM_1)` — a "ton" downward buzz, weak and longer (confirmed by feel on device) |
 | Haptics (MEDIUM_2) | `5E 02 05 80` | `vibrate(HAPTIC_MEDIUM_2)` — a "tan" upward buzz, weak and longer; similar strength to MEDIUM_1 but a different direction (confirmed by feel on device) |
+
+`HAPTIC_MEDIUM` is the 1.1.x name and is kept as a `@Deprecated` alias of `HAPTIC_MEDIUM_1`
+(`0x04`, `DeprecationLevel.WARNING`, `ReplaceWith("HAPTIC_MEDIUM_1")`). New code should use
+`HAPTIC_MEDIUM_1`. `HAPTIC_SOFT_LONG` (`0x05`) never shipped, so it has no alias.
 | Other patterns | `5E 02 xx 80` | ACK is returned but no vibration (only 0x03/0x04/0x05 respond) |
 | Stream ON | `5B 01 01` | `enableImuStream(true)` |
 | Stream OFF | `5B 01 00` | `enableImuStream(false)` |

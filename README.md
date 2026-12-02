@@ -332,7 +332,7 @@ A minimal runnable example ships as
 | `isBleConnected(): Boolean` | Connection state |
 | `runInitSequence(onDone: ((ok, total) -> Unit)?)` | Replay the 20-command init (waits for every ACK) |
 | `enableImuStream(on: Boolean): Boolean` | `5B0101` / `5B0100` (ACK is returned, but IMU data never arrives) |
-| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | Haptics (`HAPTIC_CLICK` / `HAPTIC_MEDIUM`) |
+| `vibrate(pattern: Byte = HAPTIC_CLICK): Boolean` | Haptics (`HAPTIC_CLICK` / `HAPTIC_MEDIUM_1` / `HAPTIC_MEDIUM_2`) |
 | `sendRawCommand(bytes: ByteArray): Boolean` | Raw fe11 write (returns false when not connected/ready) |
 | `missingPermissions(forScan: Boolean = false)` | Missing runtime permissions (`forScan = true` only if you use the BLE-scan fallback) |
 | `close()` | Release the receiver / content observer / write thread / engine (call from `onDestroy`); implements `AutoCloseable` |

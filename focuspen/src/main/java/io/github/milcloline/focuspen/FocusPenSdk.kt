@@ -519,6 +519,7 @@ class FocusPenSdk(
                     // ので、状態を問わず呼んでよい。
                     val wasReady = link.isReady
                     link.markDisconnected()
+                    initOk = false   // 次の startUp() で init をやり直す
                     if (wasReady) main.post { listener.onPenDisconnected() }
                 }
             }

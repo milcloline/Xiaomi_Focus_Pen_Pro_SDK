@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Bluetooth OFF の通知（`STATE_OFF` / `STATE_TURNING_OFF`）で `link.markDisconnected()` と同時に `initOk` を false に戻すようにした。従来は `onDisconnected` 経由でしか戻らず、その通知が来ない BT OFF では BT ON 復旧後の `startUp()` が init をスキップしていた。
+
 ## 1.2.0
 
 ### Added
